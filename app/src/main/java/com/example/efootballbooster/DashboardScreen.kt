@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.math.abs
+import android.provider.Settings
 
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 
@@ -90,17 +91,17 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                 if (info.network.contains("permission")) {
                     OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
                 }
+                        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        PingStabilityCard()
+        Spacer(modifier = Modifier.height(14.dp))
+        QuickTogglesCard()
+        
                             InfoCard("SIM & Network") {
                 ...
-                // የSIM & Network መስመሮች እዚህ ያልቃሉ
-            }   // <--- 1ኛው ቅንፍ (ከዚህ በኋላ Enter ንካ)
-
-            Spacer(modifier = Modifier.height(14.dp))
-            PingStabilityCard()
-
-        }       // <--- 2ኛው ቅንፍ (ከዚህ በላይ መሆን አለበት)
-    }           // <--- 3ኛው ቅንፍ
-}               // <--- 4ኛው ቅንፍ
+                
+            
 
 @Composable
 private fun InfoCard(...)
@@ -317,3 +318,99 @@ fun PingStabilityCard() {
         }
     }
 }
+@Composable
+fun QuickTogglesCard() {
+    val context = LocalContext.current
+    var vpnBlockEnabled by remember { mutableStateOf(true) }
+    var dndEnabled by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Quick Toggles & Advisor",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 1. Background Data Block (VPN)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Background Data Block (VPN)", color = Color.White, fontSize = 14.sp)
+                    Text("Blocks other apps while playing", color = Color.Gray, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = vpnBlockEnabled,
+                    onCheckedChange = { vpnBlockEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = Color(0xFF00D2FF)
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 2. Do Not Disturb
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Do Not Disturb", color = Color.White, fontSize = 14.sp)
+                    Text("Mute calls & notifications", color = Color.Gray, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = dndEnabled,
+                    onCheckedChange = { checked ->
+                        dndEnabled = checked
+                        if (checked) {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                            } catch (_: Exception) {}
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = Color(0xFF00D2FF)
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // 3. Graphics Advisor (4GB RAM)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF13263A), RoundedCornerShape(10.dp))
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = "Graphics Advisor (4GB RAM)",
+                    color = Color(0xFF00D2FF),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Recommended: Graphics = Low / Standard • Frame Rate = 60 FPS (for smooth, lag-free matches)",
+                    color = Color(0xFFD0DCE8),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
