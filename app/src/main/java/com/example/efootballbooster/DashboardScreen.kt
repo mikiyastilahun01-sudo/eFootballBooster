@@ -3,18 +3,18 @@ package com.example.efootballbooster
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -23,14 +23,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.efootballbooster.ui.theme.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.math.abs
-import android.provider.Settings
 
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 
@@ -59,19 +58,28 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DeepSpaceBlack)
             )
         },
-        bottomBar = { BoostButton { launchGame(context, info) } }
+        bottomBar = {
+            BoostAndLaunchBar(
+                onBoost = { boostDevice(context, info) },
+                onLaunch = { launchGameOnly(context) }
+            )
+        }
     ) { padding ->
         Column(
-            Modifier.padding(padding).padding(16.dp).verticalScroll(rememberScrollState()),
+            Modifier
+                .padding(padding)
+                .padding(16.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             InfoCard("Device Health") {
                 InfoRow("Phone", info.model)
                 InfoRow("RAM free", "%.1f / %.1f GB".format(info.availableGb, info.totalGb))
-                // The bar shows how much RAM is in use
                 LinearProgressIndicator(
                     progress = { 1f - info.availableGb / info.totalGb },
-                    modifier = Modifier.fillMaxWidth().height(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
                 )
                 InfoRow(
                     "Battery temperature",
@@ -85,28 +93,18 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                 val local = info.carrier.startsWith("Ethio") || info.carrier.startsWith("Safaricom")
                 InfoRow("Carrier", info.carrier, if (local) NeonBlue else TextPrimary)
                 InfoRow(
-                    "Connection", info.network,
+                    "Connection",
+                    info.network,
                     if (info.network == "Offline") AlertRed else NeonGreen
                 )
                 if (info.network.contains("permission")) {
                     OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
                 }
-                        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-        PingStabilityCard()
-        Spacer(modifier = Modifier.height(14.dp))
-        QuickTogglesCard()
-        
-                            InfoCard("SIM & Network") {
-                ...
-                
-            
-
-@Composable
-private fun InfoCard(...)
-
             }
+
+            PingStabilityCard()
+
+            QuickTogglesCard()
         }
     }
 }
@@ -129,8 +127,11 @@ private fun InfoRow(label: String, value: String, color: Color = TextPrimary) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(label, color = TextSecondary)
         Text(
-            value, Modifier.weight(1f), color = color,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End
+            value,
+            Modifier.weight(1f),
+            color = color,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.End
         )
     }
 }
@@ -139,7 +140,9 @@ private fun InfoRow(label: String, value: String, color: Color = TextPrimary) {
 @Composable
 private fun GlowingDot(color: Color) {
     Box(
-        Modifier.padding(end = 16.dp).size(28.dp)
+        Modifier
+            .padding(end = 16.dp)
+            .size(28.dp)
             .background(Brush.radialGradient(listOf(color.copy(alpha = 0.7f), Color.Transparent))),
         contentAlignment = Alignment.Center
     ) {
@@ -148,46 +151,63 @@ private fun GlowingDot(color: Color) {
 }
 
 @Composable
-private fun BoostButton(onClick: () -> Unit) {
-    val glow by rememberInfiniteTransition(label = "pulse").animateFloat(
-        initialValue = 0.25f,
-        targetValue = 0.7f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "glow"
-    )
-    Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().height(220.dp),
-        contentAlignment = Alignment.Center
+private fun BoostAndLaunchBar(onBoost: () -> Unit, onLaunch: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            Modifier.size(220.dp).drawBehind {
-                drawCircle(
-                    Brush.radialGradient(
-                        0.6f to NeonBlue.copy(alpha = glow),
-                        1f to Color.Transparent
-                    )
-                )
-            }
-        )
-        Button(onClick, Modifier.size(170.dp), shape = CircleShape) {
+        // 1. BOOST በተን (ለብቻ)
+        Button(
+            onClick = onBoost,
+            modifier = Modifier
+                .weight(1f)
+                .height(54.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00D2FF))
+        ) {
             Text(
-                "BOOST & LAUNCH\neFOOTBALL",
-                textAlign = TextAlign.Center, fontWeight = FontWeight.Black
+                text = "BOOST",
+                color = Color.Black,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // 2. LAUNCH በተን (ለብቻ)
+        Button(
+            onClick = onLaunch,
+            modifier = Modifier
+                .weight(1f)
+                .height(54.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
+        ) {
+            Text(
+                text = "LAUNCH",
+                color = Color.Black,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
 }
 
-// Quick pre-match check, then open the game (or its Play Store page)
-private fun launchGame(context: Context, info: DeviceInfo) {
+// Boost check only
+private fun boostDevice(context: Context, info: DeviceInfo) {
     val message = when {
-        (info.tempC ?: 0f) > 40f -> "Phone is hot, expect lag"
+        (info.tempC ?: 0f) > 40f -> "Phone is hot, let it cool before playing"
         info.network == "Offline" -> "No internet connection"
-        info.availableGb < 1f -> "Low RAM: close other apps"
-        else -> "Ready to play!"
+        info.availableGb < 1f -> "Low RAM: close background apps"
+        else -> "Boosted! Network & device ready for eFootball"
     }
     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+}
 
+// Launch eFootball only (or Play Store if not installed)
+private fun launchGameOnly(context: Context) {
     val intent = context.packageManager.getLaunchIntentForPackage(EFOOTBALL_PACKAGE)
         ?: Intent(
             Intent.ACTION_VIEW,
@@ -199,6 +219,7 @@ private fun launchGame(context: Context, info: DeviceInfo) {
         Toast.makeText(context, "Could not open eFootball", Toast.LENGTH_SHORT).show()
     }
 }
+
 @Composable
 fun PingStabilityCard() {
     val scope = rememberCoroutineScope()
@@ -318,6 +339,7 @@ fun PingStabilityCard() {
         }
     }
 }
+
 @Composable
 fun QuickTogglesCard() {
     val context = LocalContext.current
@@ -413,4 +435,3 @@ fun QuickTogglesCard() {
         }
     }
 }
-
