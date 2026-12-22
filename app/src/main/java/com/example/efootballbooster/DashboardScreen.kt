@@ -24,6 +24,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.efootballbooster.ui.theme.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.net.InetSocketAddress
+import java.net.Socket
+import kotlin.math.abs
 
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 
@@ -84,6 +90,21 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                 if (info.network.contains("permission")) {
                     OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
                 }
+                            InfoCard("SIM & Network") {
+                ...
+                // የSIM & Network መስመሮች እዚህ ያልቃሉ
+            }   // <--- 1ኛው ቅንፍ (ከዚህ በኋላ Enter ንካ)
+
+            Spacer(modifier = Modifier.height(14.dp))
+            PingStabilityCard()
+
+        }       // <--- 2ኛው ቅንፍ (ከዚህ በላይ መሆን አለበት)
+    }           // <--- 3ኛው ቅንፍ
+}               // <--- 4ኛው ቅንፍ
+
+@Composable
+private fun InfoCard(...)
+
             }
         }
     }
@@ -175,5 +196,124 @@ private fun launchGame(context: Context, info: DeviceInfo) {
         context.startActivity(intent)
     } catch (e: Exception) {
         Toast.makeText(context, "Could not open eFootball", Toast.LENGTH_SHORT).show()
+    }
+}
+@Composable
+fun PingStabilityCard() {
+    val scope = rememberCoroutineScope()
+    var isTesting by remember { mutableStateOf(false) }
+    var pingMs by remember { mutableStateOf<Int?>(null) }
+    var jitterMs by remember { mutableStateOf<Int?>(null) }
+
+    val statusText = when {
+        isTesting -> "Testing..."
+        pingMs == null -> "Not Tested"
+        pingMs!! <= 80 && (jitterMs ?: 0) <= 20 -> "Stable (Good for eFootball)"
+        pingMs!! <= 130 -> "Moderate"
+        else -> "Unstable (High Lag)"
+    }
+
+    val statusColor = when {
+        pingMs == null -> Color.Gray
+        pingMs!! <= 80 && (jitterMs ?: 0) <= 20 -> Color(0xFF00E676)
+        pingMs!! <= 130 -> Color(0xFFFFD600)
+        else -> Color(0xFFFF5252)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Network Stability",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = statusText,
+                    color = statusColor,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text("Ping (1.1.1.1)", color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        text = if (pingMs != null) "${pingMs} ms" else "-- ms",
+                        color = Color(0xFF00D2FF),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Jitter", color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        text = if (jitterMs != null) "${jitterMs} ms" else "-- ms",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = {
+                    if (!isTesting) {
+                        isTesting = true
+                        scope.launch {
+                            val samples = withContext(Dispatchers.IO) {
+                                val results = mutableListOf<Int>()
+                                repeat(4) {
+                                    try {
+                                        val start = System.currentTimeMillis()
+                                        Socket().use { socket ->
+                                            socket.connect(InetSocketAddress("1.1.1.1", 53), 1500)
+                                        }
+                                        results.add((System.currentTimeMillis() - start).toInt())
+                                    } catch (_: Exception) {}
+                                }
+                                results
+                            }
+                            if (samples.isNotEmpty()) {
+                                pingMs = samples.average().toInt()
+                                jitterMs = if (samples.size > 1) {
+                                    samples.zipWithNext { a, b -> abs(a - b) }.average().toInt()
+                                } else 0
+                            } else {
+                                pingMs = 999
+                                jitterMs = 99
+                            }
+                            isTesting = false
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00B4D8))
+            ) {
+                Text(
+                    text = if (isTesting) "TESTING PING..." else "TEST PING",
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
