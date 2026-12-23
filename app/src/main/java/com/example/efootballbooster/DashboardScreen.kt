@@ -1,9 +1,11 @@
 package com.example.efootballbooster
 
+import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
@@ -34,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.efootballbooster.ui.theme.*
@@ -45,7 +48,7 @@ import kotlinx.coroutines.withContext
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 private const val TELEGRAM_USERNAME = "@micah_t"
 private const val TELEGRAM_URL = "https://t.me/micah_t"
-private const val APP_VERSION = "1.0.0"
+private const val APP_VERSION = "1.1.0"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +62,7 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
+    var storageInfo by remember { mutableStateOf(getStorageInfoGb()) }
 
     var selectedMode by remember { mutableStateOf(loadSelectedMode(context)) }
     var isAmharic by remember { mutableStateOf(loadIsAmharic(context)) }
@@ -75,15 +79,34 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     var boostDone by remember { mutableStateOf(false) }
     var boostResultText by remember { mutableStateOf("") }
 
+    // Android 13+ Notification Permission Launcher
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             info = readDeviceInfo(context)
+            storageInfo = getStorageInfoGb()
             delay(2000)
         }
     }
 
     val hot = (info.tempC ?: 0f) > 40f
-    val healthy = !hot && info.network != "Offline"
+    val lowStorage = storageInfo.first < 3.0f
+    val healthy = !hot && !lowStorage && info.network != "Offline"
     val cleanPhoneName = cleanDeviceModel(info.model)
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -119,6 +142,13 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                                         menuExpanded = false
                                         isAmharic = !isAmharic
                                         saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isAmharic) "🔄 አዲስ ቨርዥን ፈትሽ" else "🔄 Check Updates", color = Color(0xFFFFD740)) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        openTelegram(context)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -238,6 +268,26 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                         color = Color(0xFF00D2FF),
                         trackColor = Color(0xFF1B2B3E)
                     )
+                    InfoRow(
+                        if (isAmharic) "ነጻ ቦታ (Storage)" else "Free Storage",
+                        "%.1f / %.0f GB".format(storageInfo.first, storageInfo.second),
+                        if (lowStorage) AlertRed else NeonGreen
+                    )
+                    if (lowStorage) {
+                        OutlinedButton(
+                            onClick = { openStorageSettings(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.7f))
+                        ) {
+                            Text(
+                                if (isAmharic) "🧹 ቦታ ሞልቷል! Storage አጽዳ" else "🧹 Low Storage! Clean Now",
+                                color = AlertRed,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
                     InfoRow(
                         strings.batteryTemp,
                         info.tempC?.let { "%.1f °C".format(it) } ?: "Unknown",
