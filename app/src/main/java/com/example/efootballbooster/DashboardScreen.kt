@@ -58,7 +58,6 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
 
-    // Saved Settings (ቋንቋ፣ ሞድ እና Auto-Boost)
     var selectedMode by remember { mutableStateOf(loadSelectedMode(context)) }
     var isAmharic by remember { mutableStateOf(loadIsAmharic(context)) }
     var autoBoostOnLaunch by remember { mutableStateOf(loadAutoBoost(context)) }
@@ -244,25 +243,45 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     )
                     if (hot) Text(strings.hotWarning, color = AlertRed, fontSize = 12.sp)
                 }
-
                 NeonCard(title = strings.simNetwork) {
                     val local = info.carrier.startsWith("Ethio") || info.carrier.startsWith("Safaricom")
+                    val wifiText = getWifiStatusText(context, isAmharic)
+                    val wifiOn = wifiText.contains("Wi-Fi")
+
                     InfoRow(strings.carrier, info.carrier, if (local) NeonBlue else TextPrimary)
                     InfoRow(
                         strings.connection,
                         info.network,
                         if (info.network == "Offline") AlertRed else NeonGreen
                     )
+                    InfoRow(
+                        "Wi-Fi",
+                        wifiText,
+                        if (wifiOn) NeonGreen else TextSecondary
+                    )
                     if (info.network.contains("permission")) {
                         OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
                     }
-                    OutlinedButton(
-                        onClick = { open4gNetworkSettings(context) },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color(0xFF00D2FF).copy(alpha = 0.6f))
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(strings.force4gBtn, color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        OutlinedButton(
+                            onClick = { open4gNetworkSettings(context) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF00D2FF).copy(alpha = 0.6f))
+                        ) {
+                            Text("📡 4G / LTE", color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { openWifiSettings(context) },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFF00E676).copy(alpha = 0.6f))
+                        ) {
+                            Text("📶 Wi-Fi", color = Color(0xFF00E676), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                 }
 
