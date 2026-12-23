@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -330,7 +332,8 @@ private fun QuickTogglesCard(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var vpnBlockEnabled by remember { mutableStateOf(false) }
+    val vpnBlockEnabled by BoostVpnService.isRunning.collectAsState()
+    val hudEnabled by FloatingHudService.isRunning.collectAsState()
     var dndEnabled by remember { mutableStateOf(isDndCurrentlyOn(context)) }
     val (gfxTitle, gfxDesc) = getSmartGraphicsAdvice(totalRamGb, isAmharic)
 
@@ -338,10 +341,8 @@ private fun QuickTogglesCard(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            vpnBlockEnabled = true
             startVpnBlocker(context)
         } else {
-            vpnBlockEnabled = false
             Toast.makeText(context, "VPN permission denied", Toast.LENGTH_SHORT).show()
         }
     }
@@ -374,11 +375,9 @@ private fun QuickTogglesCard(
                         if (prepareIntent != null) {
                             vpnLauncher.launch(prepareIntent)
                         } else {
-                            vpnBlockEnabled = true
                             startVpnBlocker(context)
                         }
                     } else {
-                        vpnBlockEnabled = false
                         stopVpnBlocker(context)
                     }
                 },
@@ -420,6 +419,52 @@ private fun QuickTogglesCard(
             )
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    if (isAmharic) "🎯 ጌም ውስጥ ፒንግ/ሙቀት (HUD)" else "🎯 Floating Game HUD",
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+                Text(
+                    if (isAmharic) "ስትጫወት ከላይ Ping እና ሙቀት ያሳያል" else "Live Ping & Temp overlay in game",
+                    color = Color.Gray,
+                    fontSize = 11.sp
+                )
+            }
+            Switch(
+                checked = hudEnabled,
+                onCheckedChange = { checked ->
+                    if (checked) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(context)) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            )
+                            context.startActivity(intent)
+                            Toast.makeText(
+                                context,
+                                "Allow 'Display over other apps' then turn ON again",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            context.startService(Intent(context, FloatingHudService::class.java))
+                        }
+                    } else {
+                        val stopIntent = Intent(context, FloatingHudService::class.java).apply {
+                            action = FloatingHudService.ACTION_STOP
+                        }
+                        context.startService(stopIntent)
+                    }
+                },
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00D2FF))
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -432,7 +477,6 @@ private fun QuickTogglesCard(
         }
     }
 }
-
 @Composable
 private fun BoostAndLaunchBar(
     strings: AppStrings,
@@ -478,6 +522,7 @@ private fun BoostAndLaunchBar(
         }
     }
 }
+
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit, onTelegramClick: () -> Unit) {
     AlertDialog(
