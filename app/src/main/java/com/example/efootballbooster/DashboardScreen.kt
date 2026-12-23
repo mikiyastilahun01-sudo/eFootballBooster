@@ -1,11 +1,14 @@
 package com.example.efootballbooster
 
+import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
+import android.net.VpnService
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,24 +26,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.example.efootballbooster.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.app.Activity
-import android.net.VpnService
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-
 
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 private const val TELEGRAM_USERNAME = "@micah_t"
@@ -67,7 +65,6 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     var showAboutDialog by remember { mutableStateOf(false) }
     var showTipsDialog by remember { mutableStateOf(false) }
 
-    // Phone Master Boost Overlay States
     var showBoostOverlay by remember { mutableStateOf(false) }
     var boostProgress by remember { mutableStateOf(0) }
     var boostStepText by remember { mutableStateOf("") }
@@ -246,7 +243,6 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
             }
         }
 
-        // Phone Master Style Boost Overlay
         if (showBoostOverlay) {
             BoostOverlay(
                 progress = boostProgress,
@@ -265,12 +261,34 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
         LagFixTipsDialog(onDismiss = { showTipsDialog = false })
     }
 }
-
 @Composable
 private fun QuickTogglesCard(strings: AppStrings) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var vpnBlockEnabled by remember { mutableStateOf(false) }
-    var dndEnabled by remember { mutableStateOf(false) }
+    var dndEnabled by remember { mutableStateOf(isDndCurrentlyOn(context)) }
+
+    val vpnLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            vpnBlockEnabled = true
+            startVpnBlocker(context)
+        } else {
+            vpnBlockEnabled = false
+            Toast.makeText(context, "VPN permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                dndEnabled = isDndCurrentlyOn(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     NeonCard(title = strings.quickToggles) {
         Row(
@@ -285,8 +303,18 @@ private fun QuickTogglesCard(strings: AppStrings) {
             Switch(
                 checked = vpnBlockEnabled,
                 onCheckedChange = { checked ->
-                    vpnBlockEnabled = checked
-                    toggleVpnBlocker(context, checked)
+                    if (checked) {
+                        val prepareIntent = VpnService.prepare(context)
+                        if (prepareIntent != null) {
+                            vpnLauncher.launch(prepareIntent)
+                        } else {
+                            vpnBlockEnabled = true
+                            startVpnBlocker(context)
+                        }
+                    } else {
+                        vpnBlockEnabled = false
+                        stopVpnBlocker(context)
+                    }
                 },
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00D2FF))
             )
@@ -304,10 +332,7 @@ private fun QuickTogglesCard(strings: AppStrings) {
             Switch(
                 checked = dndEnabled,
                 onCheckedChange = { checked ->
-                    dndEnabled = checked
-                    if (checked) {
-                        try { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS)) } catch (_: Exception) {}
-                    }
+                    dndEnabled = setDndMode(context, checked)
                 },
                 colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00D2FF))
             )
@@ -371,7 +396,6 @@ private fun BoostAndLaunchBar(
         }
     }
 }
-
 @Composable
 private fun AboutDialog(onDismiss: () -> Unit, onTelegramClick: () -> Unit) {
     AlertDialog(
@@ -379,7 +403,7 @@ private fun AboutDialog(onDismiss: () -> Unit, onTelegramClick: () -> Unit) {
         containerColor = Color(0xFF0D1B2A),
         title = { Text("⚡ eFootball Booster ET", fontWeight = FontWeight.Black, fontSize = 19.sp, color = Color(0xFF00D2FF)) },
         text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("App Version: $APP_VERSION", color = Color.Gray, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Column(
                     modifier = Modifier
@@ -472,7 +496,7 @@ private fun NeonCard(title: String, content: @Composable ColumnScope.() -> Unit)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0xFF00D2FF).copy(alpha = 0.45f), Color(0xFF132A45)))),
+        border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0xFF00D2FF).copy(alpha = 0.45f), Color(0xFF132A45)))),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
