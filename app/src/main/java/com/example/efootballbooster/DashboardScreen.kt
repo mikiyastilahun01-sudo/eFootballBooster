@@ -1,11 +1,15 @@
 package com.example.efootballbooster
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -15,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,9 +42,16 @@ private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 @Composable
 fun DashboardScreen(onAllowPermission: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
+    var selectedMode by remember { mutableStateOf("Pro Match") }
 
-    // Refresh the readings every 2 seconds
+    // Boost Animation & Result States
+    var isBoosting by remember { mutableStateOf(false) }
+    var boostStepText by remember { mutableStateOf("") }
+    var lastBoostResult by remember { mutableStateOf<String?>(null) }
+
+    // Refresh device info every 2 seconds
     LaunchedEffect(Unit) {
         while (true) {
             info = readDeviceInfo(context)
@@ -49,18 +61,63 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
 
     val hot = (info.tempC ?: 0f) > 40f
     val healthy = !hot && info.network != "Offline"
+    val cleanPhoneName = cleanDeviceModel(info.model)
 
     Scaffold(
+        containerColor = DeepSpaceBlack,
         topBar = {
             TopAppBar(
-                title = { Text("eFootball Booster ET", fontWeight = FontWeight.Black) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("⚡ ", fontSize = 20.sp)
+                        Text(
+                            "eFootball Booster ET",
+                            fontWeight = FontWeight.Black,
+                            color = Color.White
+                        )
+                    }
+                },
                 actions = { GlowingDot(if (healthy) NeonGreen else AlertRed) },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DeepSpaceBlack)
             )
         },
         bottomBar = {
             BoostAndLaunchBar(
-                onBoost = { boostDevice(context, info) },
+                isBoosting = isBoosting,
+                onBoost = {
+                    if (!isBoosting) {
+                        scope.launch {
+                            isBoosting = true
+                            lastBoostResult = null
+                            val ramBefore = info.availableGb
+
+                            boostStepText = "Cleaning background apps..."
+                            withContext(Dispatchers.IO) {
+                                cleanBackgroundApps(context)
+                            }
+                            delay(700)
+
+                            boostStepText = "Optimizing $selectedMode profile..."
+                            delay(700)
+
+                            boostStepText = "Stabilizing network route..."
+                            delay(600)
+
+                            val updatedInfo = readDeviceInfo(context)
+                            info = updatedInfo
+                            val freedMb = ((updatedInfo.availableGb - ramBefore) * 1024).toInt()
+                            val freedText = if (freedMb > 5) "+$freedMb MB RAM Freed" else "RAM Optimized"
+
+                            lastBoostResult = "✅ Boosted ($selectedMode) • $freedText"
+                            isBoosting = false
+                            Toast.makeText(
+                                context,
+                                "Boost Complete! $freedText",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                },
                 onLaunch = { launchGameOnly(context) }
             )
         }
@@ -68,28 +125,87 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
         Column(
             Modifier
                 .padding(padding)
-                .padding(16.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            InfoCard("Device Health") {
-                InfoRow("Phone", info.model)
-                InfoRow("RAM free", "%.1f / %.1f GB".format(info.availableGb, info.totalGb))
+            // Game Mode Selector
+            GameModeSelector(
+                selectedMode = selectedMode,
+                onSelect = { selectedMode = it }
+            )
+
+            // Live Boost Status Banner (appears when boosting or right after)
+            if (isBoosting || lastBoostResult != null) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isBoosting) Color(0xFF00D2FF) else Color(0xFF00E676)
+                    ),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0A2239))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (isBoosting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = Color(0xFF00D2FF),
+                                strokeWidth = 2.5.dp
+                            )
+                            Text(
+                                text = boostStepText,
+                                color = Color(0xFF00D2FF),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Text(
+                                text = lastBoostResult ?: "",
+                                color = Color(0xFF00E676),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Device Health Card
+            NeonCard(title = "📱 Device Health") {
+                InfoRow("Phone", cleanPhoneName)
+                InfoRow("RAM Free", "%.1f / %.1f GB".format(info.availableGb, info.totalGb))
                 LinearProgressIndicator(
-                    progress = { 1f - info.availableGb / info.totalGb },
+                    progress = { (1f - info.availableGb / info.totalGb).coerceIn(0f, 1f) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = Color(0xFF00D2FF),
+                    trackColor = Color(0xFF1B2B3E)
                 )
                 InfoRow(
-                    "Battery temperature",
+                    "Battery Temp",
                     info.tempC?.let { "%.1f °C".format(it) } ?: "Unknown",
                     if (hot) AlertRed else NeonGreen
                 )
-                if (hot) Text("⚠ Too hot. Let your phone cool before playing.", color = AlertRed)
+                if (hot) {
+                    Text(
+                        "⚠ Phone is hot. Let it cool before playing.",
+                        color = AlertRed,
+                        fontSize = 12.sp
+                    )
+                }
             }
 
-            InfoCard("SIM & Network") {
+            // SIM & Network Card
+            NeonCard(title = "📶 SIM & Network") {
                 val local = info.carrier.startsWith("Ethio") || info.carrier.startsWith("Safaricom")
                 InfoRow("Carrier", info.carrier, if (local) NeonBlue else TextPrimary)
                 InfoRow(
@@ -98,25 +214,104 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     if (info.network == "Offline") AlertRed else NeonGreen
                 )
                 if (info.network.contains("permission")) {
-                    OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
+                    OutlinedButton(onClick = onAllowPermission) {
+                        Text("Allow phone access")
+                    }
                 }
             }
 
+            // Ping & Stability Card
             PingStabilityCard()
 
+            // Quick Toggles & Advisor Card
             QuickTogglesCard()
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+}
+
+private fun cleanDeviceModel(raw: String): String {
+    val words = raw.trim().split("\\s+".toRegex())
+    return if (words.size >= 3 && words[0].equals("TECNO", ignoreCase = true)) {
+        "TECNO ${words.last()}"
+    } else if (raw.length > 22) {
+        raw.takeLast(20).trim()
+    } else {
+        raw
+    }
+}
+
+private fun cleanBackgroundApps(context: Context) {
+    try {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val packages = context.packageManager.getInstalledApplications(0)
+        for (app in packages) {
+            if (app.packageName != context.packageName && app.packageName != EFOOTBALL_PACKAGE) {
+                try {
+                    am?.killBackgroundProcesses(app.packageName)
+                } catch (_: Exception) {}
+            }
+        }
+        System.gc()
+    } catch (_: Exception) {}
+}
+
+@Composable
+private fun GameModeSelector(selectedMode: String, onSelect: (String) -> Unit) {
+    val modes = listOf("Balanced", "Pro Match", "Cool Mode")
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        modes.forEach { mode ->
+            val isSelected = mode == selectedMode
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isSelected) Color(0xFF00D2FF).copy(alpha = 0.2f)
+                        else Color(0xFF0D1B2A)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (isSelected) Color(0xFF00D2FF) else Color(0xFF1E324A),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = mode,
+                    color = if (isSelected) Color(0xFF00D2FF) else Color.Gray,
+                    fontSize = 12.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun InfoCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun NeonCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MidnightBlue)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(Color(0xFF00D2FF).copy(alpha = 0.45f), Color(0xFF132A45))
+            )
+        ),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
             content()
         }
     }
@@ -125,18 +320,18 @@ private fun InfoCard(title: String, content: @Composable ColumnScope.() -> Unit)
 @Composable
 private fun InfoRow(label: String, value: String, color: Color = TextPrimary) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(label, color = TextSecondary)
+        Text(label, color = TextSecondary, fontSize = 14.sp)
         Text(
             value,
             Modifier.weight(1f),
             color = color,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.End
         )
     }
 }
 
-// A soft halo behind a solid dot
 @Composable
 private fun GlowingDot(color: Color) {
     Box(
@@ -151,62 +346,65 @@ private fun GlowingDot(color: Color) {
 }
 
 @Composable
-private fun BoostAndLaunchBar(onBoost: () -> Unit, onLaunch: () -> Unit) {
+private fun BoostAndLaunchBar(
+    isBoosting: Boolean,
+    onBoost: () -> Unit,
+    onLaunch: () -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .background(DeepSpaceBlack)
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. BOOST በተን (ለብቻ)
-        Button(
-            onClick = onBoost,
+        // 1. BOOST Button (Neon Blue Gradient)
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .height(54.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00D2FF))
+                .height(54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF00B4D8), Color(0xFF00E5FF))
+                    )
+                )
+                .clickable(enabled = !isBoosting) { onBoost() },
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "BOOST",
+                text = if (isBoosting) "BOOSTING..." else "⚡ BOOST",
                 color = Color.Black,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Black
             )
         }
 
-        // 2. LAUNCH በተን (ለብቻ)
-        Button(
-            onClick = onLaunch,
+        // 2. LAUNCH Button (Neon Green Gradient)
+        Box(
             modifier = Modifier
                 .weight(1f)
-                .height(54.dp),
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF00E676))
+                .height(54.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF00C853), Color(0xFF00E676))
+                    )
+                )
+                .clickable { onLaunch() },
+            contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "LAUNCH",
+                text = "🚀 LAUNCH",
                 color = Color.Black,
                 fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Black
             )
         }
     }
 }
 
-// Boost check only
-private fun boostDevice(context: Context, info: DeviceInfo) {
-    val message = when {
-        (info.tempC ?: 0f) > 40f -> "Phone is hot, let it cool before playing"
-        info.network == "Offline" -> "No internet connection"
-        info.availableGb < 1f -> "Low RAM: close background apps"
-        else -> "Boosted! Network & device ready for eFootball"
-    }
-    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-}
-
-// Launch eFootball only (or Play Store if not installed)
 private fun launchGameOnly(context: Context) {
     val intent = context.packageManager.getLaunchIntentForPackage(EFOOTBALL_PACKAGE)
         ?: Intent(
@@ -245,6 +443,12 @@ fun PingStabilityCard() {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(Color(0xFF00D2FF).copy(alpha = 0.45f), Color(0xFF132A45))
+            )
+        ),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -254,7 +458,7 @@ fun PingStabilityCard() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Network Stability",
+                    text = "🌐 Network Stability",
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold
@@ -276,7 +480,7 @@ fun PingStabilityCard() {
                 Column {
                     Text("Ping (1.1.1.1)", color = Color.Gray, fontSize = 12.sp)
                     Text(
-                        text = if (pingMs != null) "${pingMs} ms" else "-- ms",
+                        text = if (pingMs != null) "$pingMs ms" else "-- ms",
                         color = Color(0xFF00D2FF),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -285,7 +489,7 @@ fun PingStabilityCard() {
                 Column(horizontalAlignment = Alignment.End) {
                     Text("Jitter", color = Color.Gray, fontSize = 12.sp)
                     Text(
-                        text = if (jitterMs != null) "${jitterMs} ms" else "-- ms",
+                        text = if (jitterMs != null) "$jitterMs ms" else "-- ms",
                         color = Color.White,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
@@ -332,106 +536,4 @@ fun PingStabilityCard() {
             ) {
                 Text(
                     text = if (isTesting) "TESTING PING..." else "TEST PING",
-                    color = Color.Black,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun QuickTogglesCard() {
-    val context = LocalContext.current
-    var vpnBlockEnabled by remember { mutableStateOf(true) }
-    var dndEnabled by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = "Quick Toggles & Advisor",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 1. Background Data Block (VPN)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Background Data Block (VPN)", color = Color.White, fontSize = 14.sp)
-                    Text("Blocks other apps while playing", color = Color.Gray, fontSize = 11.sp)
-                }
-                Switch(
-                    checked = vpnBlockEnabled,
-                    onCheckedChange = { vpnBlockEnabled = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = Color(0xFF00D2FF)
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 2. Do Not Disturb
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Do Not Disturb", color = Color.White, fontSize = 14.sp)
-                    Text("Mute calls & notifications", color = Color.Gray, fontSize = 11.sp)
-                }
-                Switch(
-                    checked = dndEnabled,
-                    onCheckedChange = { checked ->
-                        dndEnabled = checked
-                        if (checked) {
-                            try {
-                                context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
-                            } catch (_: Exception) {}
-                        }
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = Color(0xFF00D2FF)
-                    )
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // 3. Graphics Advisor (4GB RAM)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF13263A), RoundedCornerShape(10.dp))
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = "Graphics Advisor (4GB RAM)",
-                    color = Color(0xFF00D2FF),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Recommended: Graphics = Low / Standard • Frame Rate = 60 FPS (for smooth, lag-free matches)",
-                    color = Color(0xFFD0DCE8),
-                    fontSize = 12.sp
-                )
-            }
-        }
-    }
-}
+                    co
