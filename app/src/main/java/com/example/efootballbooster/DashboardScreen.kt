@@ -57,8 +57,11 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
-    var selectedMode by remember { mutableStateOf("Pro Match") }
-    var isAmharic by remember { mutableStateOf(false) }
+
+    // Saved Settings (ቋንቋ፣ ሞድ እና Auto-Boost)
+    var selectedMode by remember { mutableStateOf(loadSelectedMode(context)) }
+    var isAmharic by remember { mutableStateOf(loadIsAmharic(context)) }
+    var autoBoostOnLaunch by remember { mutableStateOf(loadAutoBoost(context)) }
     val strings = if (isAmharic) AmharicStrings else EnglishStrings
 
     var menuExpanded by remember { mutableStateOf(false) }
@@ -114,6 +117,7 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                                     onClick = {
                                         menuExpanded = false
                                         isAmharic = !isAmharic
+                                        saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
                                     }
                                 )
                                 DropdownMenuItem(
@@ -192,7 +196,20 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                             }
                         }
                     },
-                    onLaunch = { launchGameOnly(context) }
+                    onLaunch = {
+                        if (autoBoostOnLaunch) {
+                            scope.launch {
+                                Toast.makeText(context, "⚡ Auto-Boosting...", Toast.LENGTH_SHORT).show()
+                                withContext(Dispatchers.IO) { cleanBackgroundApps(context) }
+                                val updated = readDeviceInfo(context)
+                                info = updated
+                                showGameModeNotification(context, selectedMode, updated.availableGb, updated.tempC)
+                                launchGameOnly(context)
+                            }
+                        } else {
+                            launchGameOnly(context)
+                        }
+                    }
                 )
             }
         ) { padding ->
@@ -203,7 +220,13 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                GameModeSelector(selectedMode = selectedMode, onSelect = { selectedMode = it })
+                GameModeSelector(
+                    selectedMode = selectedMode,
+                    onSelect = { mode ->
+                        selectedMode = mode
+                        saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
+                    }
+                )
 
                 NeonCard(title = strings.deviceHealth) {
                     InfoRow(strings.phone, cleanPhoneName)
@@ -233,11 +256,28 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     if (info.network.contains("permission")) {
                         OutlinedButton(onClick = onAllowPermission) { Text("Allow phone access") }
                     }
+                    OutlinedButton(
+                        onClick = { open4gNetworkSettings(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color(0xFF00D2FF).copy(alpha = 0.6f))
+                    ) {
+                        Text(strings.force4gBtn, color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
                 }
 
                 MultiPingCard(strings = strings)
 
-                QuickTogglesCard(strings = strings)
+                QuickTogglesCard(
+                    strings = strings,
+                    totalRamGb = info.totalGb,
+                    isAmharic = isAmharic,
+                    autoBoostOnLaunch = autoBoostOnLaunch,
+                    onAutoBoostChange = { checked ->
+                        autoBoostOnLaunch = checked
+                        saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
+                    }
+                )
 
                 Spacer(modifier = Modifier.height(6.dp))
             }
@@ -262,11 +302,18 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     }
 }
 @Composable
-private fun QuickTogglesCard(strings: AppStrings) {
+private fun QuickTogglesCard(
+    strings: AppStrings,
+    totalRamGb: Float,
+    isAmharic: Boolean,
+    autoBoostOnLaunch: Boolean,
+    onAutoBoostChange: (Boolean) -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var vpnBlockEnabled by remember { mutableStateOf(false) }
     var dndEnabled by remember { mutableStateOf(isDndCurrentlyOn(context)) }
+    val (gfxTitle, gfxDesc) = getSmartGraphicsAdvice(totalRamGb, isAmharic)
 
     val vpnLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -338,15 +385,31 @@ private fun QuickTogglesCard(strings: AppStrings) {
             )
         }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(strings.autoBoostTitle, color = Color.White, fontSize = 14.sp)
+                Text(strings.autoBoostDesc, color = Color.Gray, fontSize = 11.sp)
+            }
+            Switch(
+                checked = autoBoostOnLaunch,
+                onCheckedChange = onAutoBoostChange,
+                colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = Color(0xFF00E676))
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF13263A), RoundedCornerShape(10.dp))
                 .padding(12.dp)
         ) {
-            Text(strings.graphicsTitle, color = Color(0xFF00D2FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(gfxTitle, color = Color(0xFF00D2FF), fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
-            Text(strings.graphicsDesc, color = Color(0xFFD0DCE8), fontSize = 12.sp)
+            Text(gfxDesc, color = Color(0xFFD0DCE8), fontSize = 12.sp)
         }
     }
 }
@@ -454,7 +517,7 @@ private fun LagFixTipsDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("• Don't play while charging (heat causes lag).", color = Color(0xFFD0DCE8), fontSize = 13.sp)
                 Text("• Test Ping first: pick the fastest DNS under 80 ms.", color = Color(0xFFD0DCE8), fontSize = 13.sp)
-                Text("• Graphics (4GB RAM): Low/Standard + 60 FPS.", color = Color(0xFFD0DCE8), fontSize = 13.sp)
+                Text("• Use Force 4G / LTE Only to stop 3G drops.", color = Color(0xFFD0DCE8), fontSize = 13.sp)
                 Text("• Tap BOOST before every online match.", color = Color(0xFFD0DCE8), fontSize = 13.sp)
             }
         },
