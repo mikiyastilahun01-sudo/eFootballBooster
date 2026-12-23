@@ -1,9 +1,12 @@
 package com.example.efootballbooster
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -17,6 +20,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.net.InetSocketAddress
@@ -31,6 +35,8 @@ class FloatingHudService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.example.efootballbooster.HUD_STOP"
+        private const val HUD_CHANNEL_ID = "efootball_hud_channel"
+        private const val HUD_NOTIF_ID = 2002
         val isRunning = MutableStateFlow(false)
     }
 
@@ -41,10 +47,38 @@ class FloatingHudService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        startAsForeground()
         if (hudView == null) {
             showHud()
         }
         return START_STICKY
+    }
+
+    private fun startAsForeground() {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val channel = NotificationChannel(
+                    HUD_CHANNEL_ID,
+                    "Game HUD Overlay",
+                    NotificationManager.IMPORTANCE_LOW
+                )
+                nm.createNotificationChannel(channel)
+            }
+            val notif = NotificationCompat.Builder(this, HUD_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setContentTitle("eFootball Booster HUD Active")
+                .setContentText("Monitoring live Ping & Battery Temp")
+                .setOngoing(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(HUD_NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            } else {
+                startForeground(HUD_NOTIF_ID, notif)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun showHud() {
@@ -70,21 +104,22 @@ class FloatingHudService : Service() {
                 y = 140
             }
 
+            // ዘመናዊ 2026 Glass-Neon Pill ዲዛይን
             val bg = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC0D1B2A"))
-                cornerRadius = 40f
-                setStroke(3, Color.parseColor("#00D2FF"))
+                setColor(Color.parseColor("#E60A1624"))
+                cornerRadius = 50f
+                setStroke(2, Color.parseColor("#00E5FF"))
             }
 
             val container = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 background = bg
-                setPadding(24, 12, 20, 12)
+                setPadding(26, 12, 22, 12)
             }
 
             val tv = TextView(this).apply {
-                text = "⚡ -- ms  |  --°C"
+                text = "● -- ms  |  --°C"
                 setTextColor(Color.WHITE)
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
@@ -92,7 +127,7 @@ class FloatingHudService : Service() {
             hudText = tv
 
             val closeBtn = TextView(this).apply {
-                text = "  ✕"
+                text = "   ✕"
                 setTextColor(Color.parseColor("#FF5252"))
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
@@ -102,7 +137,6 @@ class FloatingHudService : Service() {
             container.addView(tv)
             container.addView(closeBtn)
 
-            // በጣት ለማንቀሳቀስ (Draggable)
             var initialX = 0
             var initialY = 0
             var initialTouchX = 0f
@@ -133,7 +167,6 @@ class FloatingHudService : Service() {
             windowManager?.addView(hudView, params)
             isRunning.value = true
 
-            // በየ3 ሰከንዱ Ping እና ሙቀት ማዘመን
             serviceScope.launch {
                 while (isActive) {
                     val ping = withContext(Dispatchers.IO) { measureQuickPing() }
@@ -141,7 +174,7 @@ class FloatingHudService : Service() {
                     val pingStr = if (ping >= 0) "${ping}ms" else "Offline"
                     val tempStr = temp?.let { "%.1f°C".format(it) } ?: "--°C"
 
-                    hudText?.text = "⚡ $pingStr  |  $tempStr"
+                    hudText?.text = "● $pingStr  |  $tempStr"
                     hudText?.setTextColor(
                         when {
                             ping < 0 || (temp ?: 0f) > 41f -> Color.parseColor("#FF5252")
