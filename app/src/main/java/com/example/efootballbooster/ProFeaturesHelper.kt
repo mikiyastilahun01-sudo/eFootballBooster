@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Environment
+import android.os.StatFs
 import android.provider.Settings
 import android.widget.Toast
 
@@ -121,5 +123,28 @@ fun openWifiSettings(context: Context) {
         context.startActivity(intent)
     } catch (_: Exception) {
         Toast.makeText(context, "Open Settings > Wi-Fi", Toast.LENGTH_SHORT).show()
+    }
+}
+
+// 5. Storage (ሜሞሪ) መለኪያ እና ቅንብር መክፈቻ
+fun getStorageInfoGb(): Pair<Float, Float> {
+    return try {
+        val stat = StatFs(Environment.getDataDirectory().path)
+        val freeBytes = stat.availableBlocksLong * stat.blockSizeLong
+        val totalBytes = stat.blockCountLong * stat.blockSizeLong
+        val gb = 1024f * 1024f * 1024f
+        (freeBytes / gb) to (totalBytes / gb)
+    } catch (_: Exception) {
+        0f to 1f
+    }
+}
+
+fun openStorageSettings(context: Context) {
+    try {
+        val intent = Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Open Settings > Storage", Toast.LENGTH_SHORT).show()
     }
 }
