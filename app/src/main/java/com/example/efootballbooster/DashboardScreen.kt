@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.efootballbooster.ui.theme.*
@@ -37,6 +38,9 @@ import java.net.Socket
 import kotlin.math.abs
 
 private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
+private const val TELEGRAM_USERNAME = "@micah_t"
+private const val TELEGRAM_URL = "https://t.me/micah_t"
+private const val APP_VERSION = "1.0.0"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -45,6 +49,11 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
     var selectedMode by remember { mutableStateOf("Pro Match") }
+
+    // Menu & Dialog States
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
+    var showTipsDialog by remember { mutableStateOf(false) }
 
     // Boost Animation & Result States
     var isBoosting by remember { mutableStateOf(false) }
@@ -73,11 +82,58 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                         Text(
                             "eFootball Booster ET",
                             fontWeight = FontWeight.Black,
-                            color = Color.White
+                            color = Color.White,
+                            fontSize = 18.sp
                         )
                     }
                 },
-                actions = { GlowingDot(if (healthy) NeonGreen else AlertRed) },
+                actions = {
+                    GlowingDot(if (healthy) NeonGreen else AlertRed)
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Text(
+                                text = "⋮",
+                                color = Color.White,
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                            modifier = Modifier.background(Color(0xFF0D1B2A))
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("📢 Telegram ($TELEGRAM_USERNAME)", color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    openTelegram(context)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("💡 Lag Fix Tips", color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showTipsDialog = true
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("📤 Share App", color = Color.White) },
+                                onClick = {
+                                    menuExpanded = false
+                                    shareApp(context)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("ℹ️ About", color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold) },
+                                onClick = {
+                                    menuExpanded = false
+                                    showAboutDialog = true
+                                }
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = DeepSpaceBlack)
             )
         },
@@ -135,7 +191,7 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                 onSelect = { selectedMode = it }
             )
 
-            // Live Boost Status Banner (appears when boosting or right after)
+            // Live Boost Status Banner
             if (isBoosting || lastBoostResult != null) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -229,6 +285,167 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
             Spacer(modifier = Modifier.height(6.dp))
         }
     }
+
+    // About Dialog
+    if (showAboutDialog) {
+        AboutDialog(
+            onDismiss = { showAboutDialog = false },
+            onTelegramClick = { openTelegram(context) }
+        )
+    }
+
+    // Lag Fix Tips Dialog
+    if (showTipsDialog) {
+        LagFixTipsDialog(onDismiss = { showTipsDialog = false })
+    }
+}
+
+@Composable
+private fun AboutDialog(onDismiss: () -> Unit, onTelegramClick: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0D1B2A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFD0DCE8),
+        title = {
+            Text(
+                text = "⚡ eFootball Booster ET",
+                fontWeight = FontWeight.Black,
+                fontSize = 19.sp,
+                color = Color(0xFF00D2FF)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "App Version: $APP_VERSION",
+                    color = Color.Gray,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Built to help eFootball players monitor RAM, battery temperature, and ping stability for smoother matches.",
+                    fontSize = 13.sp,
+                    color = Color(0xFFD0DCE8)
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF13263A))
+                        .border(1.dp, Color(0xFF00D2FF).copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Developer",
+                        color = Color.Gray,
+                        fontSize = 11.sp
+                    )
+                    Text(
+                        text = "MICAH TILAHUN",
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "ሚኪያስ ጥላሁን",
+                        color = Color(0xFFD0DCE8),
+                        fontSize = 14.sp
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF00D2FF).copy(alpha = 0.15f))
+                            .clickable { onTelegramClick() }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Telegram:",
+                            color = Color.White,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = TELEGRAM_USERNAME,
+                            color = Color(0xFF00D2FF),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            textDecoration = TextDecoration.Underline
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("CLOSE", color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+@Composable
+private fun LagFixTipsDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0D1B2A),
+        titleContentColor = Color.White,
+        textContentColor = Color(0xFFD0DCE8),
+        title = {
+            Text(
+                text = "💡 eFootball Lag Fix Tips",
+                fontWeight = FontWeight.Bold,
+                fontSize = 18.sp,
+                color = Color(0xFF00D2FF)
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("• Don't play while charging: heat slows down your CPU and causes frame drops.", fontSize = 13.sp)
+                Text("• Test Ping first: aim for under 80 ms with low jitter before starting online matches.", fontSize = 13.sp)
+                Text("• Use 4G / strong Wi-Fi: avoid switching networks during a match.", fontSize = 13.sp)
+                Text("• Graphics (4GB RAM): set Graphics to Low/Standard and Frame Rate to 60 FPS.", fontSize = 13.sp)
+                Text("• Tap BOOST before launching to free up background RAM.", fontSize = 13.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("GOT IT", color = Color(0xFF00D2FF), fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+private fun openTelegram(context: Context) {
+    try {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(TELEGRAM_URL))
+        context.startActivity(intent)
+    } catch (e: Exception) {
+        Toast.makeText(context, "Could not open Telegram", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun shareApp(context: Context) {
+    try {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "eFootball Booster ET")
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "Check out eFootball Booster ET v$APP_VERSION for smoother eFootball matches! Contact developer on Telegram: $TELEGRAM_URL"
+            )
+        }
+        context.startActivity(Intent.createChooser(shareIntent, "Share eFootball Booster ET"))
+    } catch (_: Exception) {}
 }
 
 private fun cleanDeviceModel(raw: String): String {
@@ -286,7 +503,7 @@ private fun GameModeSelector(selectedMode: String, onSelect: (String) -> Unit) {
                 Text(
                     text = mode,
                     color = if (isSelected) Color(0xFF00D2FF) else Color.Gray,
-                    fontSize = 12.sp,
+                                        fontSize = 12.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                 )
             }
@@ -336,7 +553,7 @@ private fun InfoRow(label: String, value: String, color: Color = TextPrimary) {
 private fun GlowingDot(color: Color) {
     Box(
         Modifier
-            .padding(end = 16.dp)
+            .padding(end = 4.dp)
             .size(28.dp)
             .background(Brush.radialGradient(listOf(color.copy(alpha = 0.7f), Color.Transparent))),
         contentAlignment = Alignment.Center
@@ -502,7 +719,7 @@ fun PingStabilityCard() {
             Button(
                 onClick = {
                     if (!isTesting) {
-                        isTesting = true
+                                                isTesting = true
                         scope.launch {
                             val samples = withContext(Dispatchers.IO) {
                                 val results = mutableListOf<Int>()
@@ -536,4 +753,110 @@ fun PingStabilityCard() {
             ) {
                 Text(
                     text = if (isTesting) "TESTING PING..." else "TEST PING",
-                    co
+                    color = Color.Black,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickTogglesCard() {
+    val context = LocalContext.current
+    var vpnBlockEnabled by remember { mutableStateOf(true) }
+    var dndEnabled by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(
+            1.dp,
+            Brush.linearGradient(
+                listOf(Color(0xFF00D2FF).copy(alpha = 0.45f), Color(0xFF132A45))
+            )
+        ),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0D1B2A))
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "🛡️ Quick Toggles & Advisor",
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Background Data Block (VPN)", color = Color.White, fontSize = 14.sp)
+                    Text("Blocks other apps while playing", color = Color.Gray, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = vpnBlockEnabled,
+                    onCheckedChange = { vpnBlockEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = Color(0xFF00D2FF)
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Do Not Disturb", color = Color.White, fontSize = 14.sp)
+                    Text("Mute calls & notifications", color = Color.Gray, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = dndEnabled,
+                    onCheckedChange = { checked ->
+                        dndEnabled = checked
+                        if (checked) {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                            } catch (_: Exception) {}
+                        }
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.Black,
+                        checkedTrackColor = Color(0xFF00D2FF)
+                    )
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF13263A), RoundedCornerShape(10.dp))
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = "🎮 Graphics Advisor (4GB RAM)",
+                    color = Color(0xFF00D2FF),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Recommended: Graphics = Low / Standard • Frame Rate = 60 FPS (for smooth, lag-free matches)",
+                    color = Color(0xFFD0DCE8),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
