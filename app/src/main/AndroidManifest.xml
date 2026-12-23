@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Lets the app work on tablets with no SIM -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -46,5 +48,10 @@
                 <action android:name="android.net.VpnService" />
             </intent-filter>
         </service>
+
+        <!-- Floating Game HUD (Ping & Battery Temp Overlay) -->
+        <service
+            android:name=".FloatingHudService"
+            android:exported="false" />
     </application>
 </manifest>
