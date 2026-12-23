@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import android.widget.Toast
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+
 
 private const val PREFS_NAME = "efootball_booster_prefs"
 private const val KEY_AMHARIC = "is_amharic"
@@ -79,4 +82,29 @@ fun open4gNetworkSettings(context: Context) {
         } catch (_: Exception) {}
     }
     Toast.makeText(context, "Open Settings > SIM & Network > Preferred Network > 4G", Toast.LENGTH_LONG).show()
+}
+// 4. Wi-Fi ሁኔታ እና ቅንብር መክፈቻ
+fun getWifiStatusText(context: Context, isAmharic: Boolean): String {
+    return try {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+        val isWifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        if (isWifi) {
+            if (isAmharic) "ተገናኝቷል (Wi-Fi)" else "Connected (Wi-Fi)"
+        } else {
+            if (isAmharic) "አልተገናኘም" else "Not Connected"
+        }
+    } catch (_: Exception) {
+        if (isAmharic) "አልተገናኘም" else "Not Connected"
+    }
+}
+
+fun openWifiSettings(context: Context) {
+    try {
+        val intent = Intent(Settings.ACTION_WIFI_SETTINGS)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Open Settings > Wi-Fi", Toast.LENGTH_SHORT).show()
+    }
 }
