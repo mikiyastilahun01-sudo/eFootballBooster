@@ -33,7 +33,7 @@ fun showGameModeNotification(
         val notification = NotificationCompat.Builder(context, GAME_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("⚡ eFootball Booster ET • $mode")
-            .setContentText("RAM Free: $ramText  |  Temp: $tempText  |  Boosted")
+            .setContentText("RAM Free: $ramText  \vert{}  Temp:$tempText  |  Boosted")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
         manager.notify(GAME_NOTIF_ID, notification)
@@ -51,9 +51,16 @@ fun startVpnBlocker(context: Context) {
 
 fun stopVpnBlocker(context: Context) {
     try {
-        context.stopService(Intent(context, BoostVpnService::class.java))
+        val stopIntent = Intent(context, BoostVpnService::class.java).apply {
+            action = BoostVpnService.ACTION_STOP
+        }
+        context.startService(stopIntent)
         Toast.makeText(context, "Background Data Block OFF", Toast.LENGTH_SHORT).show()
-    } catch (_: Exception) {}
+    } catch (_: Exception) {
+        try {
+            context.stopService(Intent(context, BoostVpnService::class.java))
+        } catch (_: Exception) {}
+    }
 }
 
 fun isDndCurrentlyOn(context: Context): Boolean {
