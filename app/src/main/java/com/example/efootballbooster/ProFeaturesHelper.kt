@@ -2,11 +2,10 @@ package com.example.efootballbooster
 
 import android.content.Context
 import android.content.Intent
-import android.provider.Settings
-import android.widget.Toast
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-
+import android.provider.Settings
+import android.widget.Toast
 
 private const val PREFS_NAME = "efootball_booster_prefs"
 private const val KEY_AMHARIC = "is_amharic"
@@ -38,29 +37,44 @@ fun loadAutoBoost(context: Context): Boolean {
         .getBoolean(KEY_AUTO_BOOST, false)
 }
 
-// 2. ስማርት Graphics Advisor (እንደ ስልኩ RAM መጠን)
+// 2. ስማርት Graphics Advisor (እንደ ስልኩ ትክክለኛ RAM መጠን)
 fun getSmartGraphicsAdvice(totalRamGb: Float, isAmharic: Boolean): Pair<String, String> {
-    val ramRounded = totalRamGb.toInt().coerceAtLeast(2)
+    val realRam = when {
+        totalRamGb <= 2.3f -> 2
+        totalRamGb <= 3.3f -> 3
+        totalRamGb <= 4.5f -> 4
+        totalRamGb <= 6.5f -> 6
+        totalRamGb <= 8.5f -> 8
+        else -> 12
+    }
+
     return when {
-        totalRamGb <= 3.5f -> {
+        realRam <= 3 -> {
             if (isAmharic) {
-                "🎮 የግራፊክስ ምክር (${ramRounded}GB RAM)" to "የሚመከር: Graphics = Lowest / Low • Frame Rate = 30 FPS (Lag እንዳይኖር)"
+                "🎮 የግራፊክስ ምክር (${realRam}GB RAM)" to "የሚመከር: Graphics = Lowest / Low • Frame Rate = 30 FPS (Lag እንዳይኖር)"
             } else {
-                "🎮 Graphics Advisor (${ramRounded}GB RAM)" to "Recommended: Graphics = Lowest / Low • Frame Rate = 30 FPS"
+                "🎮 Graphics Advisor (${realRam}GB RAM)" to "Recommended: Graphics = Lowest / Low • Frame Rate = 30 FPS"
             }
         }
-        totalRamGb <= 5.5f -> {
+        realRam == 4 -> {
             if (isAmharic) {
-                "🎮 የግራፊክስ ምክር (${ramRounded}GB RAM)" to "የሚመከር: Graphics = Low / Standard • Frame Rate = 60 FPS"
+                "🎮 የግራፊክስ ምክር (4GB RAM)" to "የሚመከር: Graphics = Low / Standard • Frame Rate = 60 FPS"
             } else {
-                "🎮 Graphics Advisor (${ramRounded}GB RAM)" to "Recommended: Graphics = Low / Standard • Frame Rate = 60 FPS"
+                "🎮 Graphics Advisor (4GB RAM)" to "Recommended: Graphics = Low / Standard • Frame Rate = 60 FPS"
+            }
+        }
+        realRam == 6 -> {
+            if (isAmharic) {
+                "🎮 የግራፊክስ ምክር (6GB RAM)" to "የሚመከር: Graphics = Standard • Frame Rate = 60 FPS"
+            } else {
+                "🎮 Graphics Advisor (6GB RAM)" to "Recommended: Graphics = Standard • Frame Rate = 60 FPS"
             }
         }
         else -> {
             if (isAmharic) {
-                "🎮 የግራፊክስ ምክር (${ramRounded}GB RAM)" to "የሚመከር: Graphics = Standard / High • Frame Rate = 60 FPS"
+                "🎮 የግራፊክስ ምክር (${realRam}GB RAM)" to "የሚመከር: Graphics = Standard / High • Frame Rate = 60 FPS"
             } else {
-                "🎮 Graphics Advisor (${ramRounded}GB RAM)" to "Recommended: Graphics = Standard / High • Frame Rate = 60 FPS"
+                "🎮 Graphics Advisor (${realRam}GB RAM)" to "Recommended: Graphics = Standard / High • Frame Rate = 60 FPS"
             }
         }
     }
@@ -83,6 +97,7 @@ fun open4gNetworkSettings(context: Context) {
     }
     Toast.makeText(context, "Open Settings > SIM & Network > Preferred Network > 4G", Toast.LENGTH_LONG).show()
 }
+
 // 4. Wi-Fi ሁኔታ እና ቅንብር መክፈቻ
 fun getWifiStatusText(context: Context, isAmharic: Boolean): String {
     return try {
