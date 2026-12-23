@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import kotlinx.coroutines.flow.MutableStateFlow
 
 const val EFOOTBALL = "jp.konami.pesam"
 
@@ -17,8 +18,11 @@ class BoostVpnService : VpnService() {
     companion object {
         const val ACTION_STOP = "com.example.efootballbooster.ACTION_STOP"
         const val EFOOTBALL = "jp.konami.pesam"
-        @Volatile
-        var isRunning: Boolean = false
+        val isRunning = MutableStateFlow(false)
+
+        fun enableDnd(context: Context, enable: Boolean = true): Boolean {
+            return setDndMode(context, enable)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -40,7 +44,6 @@ class BoostVpnService : VpnService() {
                 .addRoute("0.0.0.0", 0)
                 .addDnsServer("1.1.1.1")
 
-            // eFootball እና ይህ አፕ ሳይዘጉ ቀጥታ ኢንተርኔት እንዲጠቀሙ
             try {
                 builder.addDisallowedApplication(EFOOTBALL)
             } catch (_: Exception) {}
@@ -50,9 +53,9 @@ class BoostVpnService : VpnService() {
             } catch (_: Exception) {}
 
             vpnInterface = builder.establish()
-            isRunning = vpnInterface != null
+            isRunning.value = vpnInterface != null
         } catch (_: Exception) {
-            isRunning = false
+            isRunning.value = false
         }
     }
 
@@ -61,7 +64,7 @@ class BoostVpnService : VpnService() {
             vpnInterface?.close()
         } catch (_: Exception) {}
         vpnInterface = null
-        isRunning = false
+        isRunning.value = false
     }
 
     override fun onDestroy() {
