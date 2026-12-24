@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * Custom 2026 rounded-stroke vector icon set.
+ * Custom 2026 Esports vector icon set.
  * Zero extra Gradle dependencies (keeps APK small and builds fast).
  */
 object ModernIcons {
@@ -23,10 +23,7 @@ object ModernIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).apply {
-            path(
-                fill = SolidColor(Color.White),
-                stroke = null
-            ) {
+            path(fill = SolidColor(Color.White)) {
                 moveTo(13f, 2f)
                 lineTo(4f, 14f)
                 lineTo(11.5f, 14f)
@@ -76,6 +73,141 @@ object ModernIcons {
         }.build()
     }
 
+    val Home: ImageVector by lazy {
+        strokeIcon("Home") {
+            moveTo(3.5f, 11.2f)
+            lineTo(12f, 3.8f)
+            lineTo(20.5f, 11.2f)
+            moveTo(6f, 9.8f)
+            lineTo(6f, 19.8f)
+            lineTo(18f, 19.8f)
+            lineTo(18f, 9.8f)
+            moveTo(10f, 19.8f)
+            lineTo(10f, 14.5f)
+            lineTo(14f, 14.5f)
+            lineTo(14f, 19.8f)
+        }
+    }
+
+    val Settings: ImageVector by lazy {
+        strokeIcon("Settings") {
+            circle(12f, 12f, 3f)
+            circle(12f, 12f, 6.6f)
+            moveTo(12f, 5.4f); lineTo(12f, 2.8f)
+            moveTo(12f, 18.6f); lineTo(12f, 21.2f)
+            moveTo(5.4f, 12f); lineTo(2.8f, 12f)
+            moveTo(18.6f, 12f); lineTo(21.2f, 12f)
+            moveTo(16.7f, 7.3f); lineTo(18.5f, 5.5f)
+            moveTo(7.3f, 16.7f); lineTo(5.5f, 18.5f)
+            moveTo(7.3f, 7.3f); lineTo(5.5f, 5.5f)
+            moveTo(16.7f, 16.7f); lineTo(18.5f, 18.5f)
+        }
+    }
+
+    val Heart: ImageVector by lazy {
+        strokeIcon("Heart", width = 2.1f) {
+            moveTo(12f, 20f)
+            curveTo(6.5f, 16.2f, 3.5f, 12.8f, 3.5f, 8.8f)
+            curveTo(3.5f, 5.8f, 5.8f, 4f, 8.3f, 4f)
+            curveTo(10.1f, 4f, 11.4f, 5f, 12f, 6.4f)
+            curveTo(12.6f, 5f, 13.9f, 4f, 15.7f, 4f)
+            curveTo(18.2f, 4f, 20.5f, 5.8f, 20.5f, 8.8f)
+            curveTo(20.5f, 12.8f, 17.5f, 16.2f, 12f, 20f)
+            close()
+        }
+    }
+
+    val Phone: ImageVector by lazy {
+        strokeIcon("Phone") {
+            rectPath(6.5f, 2.8f, 17.5f, 21.2f, 2.2f)
+            moveTo(10.5f, 18.2f)
+            lineTo(13.5f, 18.2f)
+        }
+    }
+
+    val Scale: ImageVector by lazy {
+        strokeIcon("Scale") {
+            moveTo(12f, 4f); lineTo(12f, 20f)
+            moveTo(8f, 20f); lineTo(16f, 20f)
+            moveTo(5f, 7.5f); lineTo(19f, 7.5f)
+            moveTo(5f, 7.5f); lineTo(3f, 13.5f); lineTo(7f, 13.5f); close()
+            moveTo(19f, 7.5f); lineTo(17f, 13.5f); lineTo(21f, 13.5f); close()
+        }
+    }
+
+    val Rocket: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Rocket",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            strokePath(width = 1.9f) {
+                moveTo(14.5f, 4.5f)
+                curveTo(17.5f, 4f, 19.8f, 4.2f, 19.8f, 4.2f)
+                curveTo(19.8f, 4.2f, 20f, 6.5f, 19.5f, 9.5f)
+                curveTo(18.8f, 12.8f, 15.5f, 16f, 12.5f, 17.5f)
+                lineTo(6.5f, 11.5f)
+                curveTo(8f, 8.5f, 11.2f, 5.2f, 14.5f, 4.5f)
+                close()
+                moveTo(8.5f, 9.5f); lineTo(4.5f, 10.5f); lineTo(6.5f, 13.5f)
+                moveTo(14.5f, 15.5f); lineTo(13.5f, 19.5f); lineTo(10.5f, 17.5f)
+                moveTo(5.8f, 15.2f); lineTo(3.8f, 20.2f); lineTo(8.8f, 18.2f)
+            }
+            path(fill = SolidColor(Color.White)) {
+                circle(14.8f, 9.2f, 1.35f)
+            }
+        }.build()
+    }
+
+    val Cloud: ImageVector by lazy {
+        strokeIcon("Cloud", width = 2.0f) {
+            moveTo(7.2f, 18f)
+            lineTo(17.2f, 18f)
+            curveTo(19.6f, 18f, 21.2f, 16.3f, 21.2f, 14.2f)
+            curveTo(21.2f, 12.2f, 19.7f, 10.6f, 17.8f, 10.4f)
+            curveTo(17.3f, 7.6f, 14.9f, 5.8f, 12.1f, 5.8f)
+            curveTo(9.5f, 5.8f, 7.4f, 7.6f, 6.9f, 10f)
+            curveTo(4.6f, 10.3f, 3f, 12.1f, 3f, 14.3f)
+            curveTo(3f, 16.4f, 4.8f, 18f, 7.2f, 18f)
+            close()
+        }
+    }
+
+    val Crown: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "Crown",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(
+                fill = SolidColor(Color.White),
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.2f,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(3.5f, 17.5f)
+                lineTo(5f, 8.5f)
+                lineTo(9.2f, 12.2f)
+                lineTo(12f, 6.5f)
+                lineTo(14.8f, 12.2f)
+                lineTo(19f, 8.5f)
+                lineTo(20.5f, 17.5f)
+                close()
+            }
+        }.build()
+    }
+
+    val Check: ImageVector by lazy {
+        strokeIcon("Check", width = 2.4f) {
+            moveTo(5.5f, 12.5f)
+            lineTo(10f, 17f)
+            lineTo(18.8f, 7.5f)
+        }
+    }
     val Globe: ImageVector by lazy {
         strokeIcon("Globe") {
             circle(12f, 12f, 9f)
