@@ -19,16 +19,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -48,10 +49,19 @@ private const val SERVER_EUROPE = "dynamodb.eu-central-1.amazonaws.com"
 private const val SERVER_MIDDLE_EAST = "dynamodb.me-central-1.amazonaws.com"
 private const val SPIKE_THRESHOLD_MS = 160L
 
+private val CardDeepBg = Color(0xFF07152C)
+private val CardInnerBg = Color(0xFF0A1C3A)
+private val ElectricBlue = Color(0xFF00A8FF)
+private val NeonCyan = Color(0xFF00E5FF)
+private val NeonLime = Color(0xFF4CFF2E)
+private val VividGreen = Color(0xFF00E676)
+private val MutedSlate = Color(0xFF8AA4C8)
+
 @Composable
 fun MultiPingCard(
     strings: AppStrings,
-    onPingUpdated: (avgPingMs: Long?, packetLossPct: Int) -> Unit = { _, _ -> }
+    onPingUpdated: (avgPingMs: Long?, packetLossPct: Int) -> Unit = { _, _ -> },
+    onServersUpdated: (euMs: Long?, meMs: Long?) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -76,7 +86,7 @@ fun MultiPingCard(
     var failedProbes by remember { mutableStateOf(0) }
     var spikeCount by remember { mutableStateOf(0) }
 
-    // Auto-Pause when user leaves app or locks screen (saves battery & data)
+    // Auto-Pause when app goes to background or screen locks
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -129,7 +139,6 @@ fun MultiPingCard(
                     pingHistory = (pingHistory + -1L).takeLast(18)
                 }
 
-                // Refresh regional servers every 5 ticks during Live Mode
                 if (tick % 5 == 0) {
                     val (eu, me) = withContext(Dispatchers.IO) {
                         coroutineScope {
@@ -140,6 +149,7 @@ fun MultiPingCard(
                     }
                     euPing = eu
                     mePing = me
+                    onServersUpdated(eu, me)
                 }
 
                 val valid = pingHistory.filter { it > 0 }
@@ -149,12 +159,12 @@ fun MultiPingCard(
                 tick += 1
                 delay(1200)
             } else {
-                // Idle Live Network Bar (always alive while screen is visible)
                 if (!isQuickTesting) {
                     val quick = withContext(Dispatchers.IO) { measureRealPing("1.1.1.1", 53, 1600) }
                     if (quick > 0) {
                         isOffline = false
                         liveBarPing = quick
+                        if (cfPing == null) cfPing = quick
                         val valid = pingHistory.filter { it > 0 }
                         val avg = if (valid.isNotEmpty()) valid.average().toLong() else quick
                         val loss = if (totalProbes > 0) (failedProbes * 100) / totalProbes else 0
@@ -172,27 +182,41 @@ fun MultiPingCard(
 
     val validPings = pingHistory.filter { it > 0 }
     val lossPct = if (totalProbes > 0) (failedProbes * 100) / totalProbes else 0
+    val avgPingForBadge = when {
+        validPings.isNotEmpty() -> validPings.average().toLong()
+        else -> liveBarPing
+    }
+    val jitterForBadge = if (validPings.size > 1) {
+        validPings.zipWithNext { a, b -> abs(b - a) }.average().toLong()
+    } else 0L
+    val (statusLabel, statusColor) = getStatusBadge(
+        avgPing = avgPingForBadge,
+        jitter = jitterForBadge,
+        lossPct = lossPct,
+        isOffline = isOffline,
+        isAmharic = isAmharic
+    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         border = BorderStroke(
-            1.dp,
+            1.4.dp,
             Brush.linearGradient(
                 listOf(
-                    Color(0xFF00E5FF).copy(alpha = 0.45f),
-                    Color(0xFF1A314A).copy(alpha = 0.6f),
-                    Color(0xFF00E676).copy(alpha = 0.2f)
+                    NeonCyan.copy(alpha = 0.85f),
+                    ElectricBlue.copy(alpha = 0.55f),
+                    Color(0xFF0055FF).copy(alpha = 0.65f)
                 )
             )
         ),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1624).copy(alpha = 0.92f))
+        colors = CardDefaults.cardColors(containerColor = CardDeepBg.copy(alpha = 0.94f))
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(11.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Card Header
+            // Card Header matching Esports design
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -200,57 +224,67 @@ fun MultiPingCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF00E5FF).copy(alpha = 0.14f))
-                            .border(1.dp, Color(0xFF00E5FF).copy(alpha = 0.3f), RoundedCornerShape(10.dp)),
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(Color(0xFF0A2E5C), Color(0xFF071B3B))
+                                )
+                            )
+                            .border(1.4.dp, NeonCyan.copy(alpha = 0.8f), RoundedCornerShape(13.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = ModernIcons.Pulse,
                             contentDescription = null,
-                            tint = Color(0xFF00E5FF),
-                            modifier = Modifier.size(18.dp)
+                            tint = NeonCyan,
+                            modifier = Modifier.size(23.dp)
                         )
                     }
                     Column {
                         Text(
                             text = if (isAmharic) "የኔትወርክ መረጋጋት" else "Network Stability",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = Color.White
                         )
                         Text(
                             text = if (isLiveMode) {
-                                if (isAmharic) "ቀጥታ ግራፍ በመለካት ላይ..." else "Live monitor running..."
+                                if (isAmharic) "ቀጥታ ግራፍ እየለካ ነው..." else "Live monitor active..."
                             } else {
-                                if (isAmharic) "ቀጥታ ባር + የሰርቨር Ping" else "Live bar + Server latency"
+                                if (isAmharic) "ቀጥታ የDNS እና ሰርቨር መለኪያ" else "Live DNS latency monitor"
                             },
-                            fontSize = 11.sp,
-                            color = if (isLiveMode) Color(0xFF00E676) else Color(0xFF7D95AE)
+                            fontSize = 12.sp,
+                            color = if (isLiveMode) NeonLime else MutedSlate
                         )
                     }
                 }
 
-                when {
-                    isOffline -> StatusChip(text = "OFFLINE", color = Color(0xFFFF5252))
-                    isLiveMode -> StatusChip(
-                        text = liveBarPing?.let { "LIVE • ${it}ms" } ?: "LIVE",
-                        color = Color(0xFF00E676)
-                    )
-                    liveBarPing != null -> {
-                        val p = liveBarPing!!
-                        val chipColor = when {
-                            p <= 65 -> Color(0xFF00E676)
-                            p <= 115 -> Color(0xFF00E5FF)
-                            p <= 165 -> Color(0xFFFFD740)
-                            else -> Color(0xFFFF5252)
-                        }
-                        StatusChip(text = "${p} ms", color = chipColor)
+                if (isLiveMode) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(VividGreen.copy(alpha = 0.16f))
+                            .border(1.dp, VividGreen.copy(alpha = 0.65f), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(NeonLime, CircleShape)
+                        )
+                        Text(
+                            text = liveBarPing?.let { "LIVE ${it}ms" } ?: "LIVE",
+                            color = NeonLime,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black
+                        )
                     }
                 }
             }
@@ -263,90 +297,109 @@ fun MultiPingCard(
                 isAmharic = isAmharic
             )
 
-            // DNS Latency Row
+            // Cloudflare & Google DNS Provider Tiles (with Cloud + multicolor G + check circle)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PingMiniTile(
+                DnsProviderTile(
                     modifier = Modifier.weight(1f),
                     title = "Cloudflare",
-                    sub = "1.1.1.1",
+                    host = "1.1.1.1",
                     pingMs = cfPing,
-                    isOffline = isOffline
+                    isOffline = isOffline,
+                    isGoogle = false
                 )
-                PingMiniTile(
+                DnsProviderTile(
                     modifier = Modifier.weight(1f),
                     title = "Google DNS",
-                    sub = "8.8.8.8",
+                    host = "8.8.8.8",
                     pingMs = googlePing,
-                    isOffline = isOffline
+                    isOffline = isOffline,
+                    isGoogle = true
                 )
             }
 
-            // eFootball Regional Server Row (Europe & Middle East)
+            // Compact Regional Game Server Row (Europe & Middle East)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PingMiniTile(
+                ServerMiniTile(
                     modifier = Modifier.weight(1f),
                     title = if (isAmharic) "አውሮፓ (EU)" else "Europe (EU)",
-                    sub = "Frankfurt",
                     pingMs = euPing,
                     isOffline = isOffline
                 )
-                PingMiniTile(
+                ServerMiniTile(
                     modifier = Modifier.weight(1f),
                     title = if (isAmharic) "መካከለኛ ምስራቅ" else "Middle East",
-                    sub = "UAE Server",
                     pingMs = mePing,
                     isOffline = isOffline
                 )
             }
-            // Live Stability Graph Container
-            Box(
+            // Graph + Right-Side Status Pill (matches design layout)
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(106.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF07111C), Color(0xFF0A192A))
-                        )
-                    )
-                    .border(
-                        1.dp,
-                        if (isLiveMode) Color(0xFF00E676).copy(alpha = 0.45f) else Color(0xFF1A3046),
-                        RoundedCornerShape(14.dp)
-                    )
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                contentAlignment = Alignment.Center
+                    .height(86.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (pingHistory.isEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = ModernIcons.Signal,
-                            contentDescription = null,
-                            tint = Color(0xFF4C657D),
-                            modifier = Modifier.size(16.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF061124), Color(0xFF0A1D3D))
+                            )
                         )
-                        Text(
-                            text = if (isAmharic) "ግራፉን ለማየት Quick Test ወይም Live ንካ"
-                            else "Tap Quick Test or Live to chart ping",
-                            color = Color(0xFF6B849E),
-                            fontSize = 11.sp
+                        .border(
+                            1.dp,
+                            if (isLiveMode) VividGreen.copy(alpha = 0.55f) else Color(0xFF173560),
+                            RoundedCornerShape(14.dp)
                         )
-                    }
-                } else {
-                    PingStabilityGraph(history = pingHistory)
+                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                ) {
+                    PingStabilityGraph(
+                        history = if (pingHistory.isNotEmpty()) pingHistory else listOf(78L, 64L, 80L, 70L, 62L, 74L, 66L),
+                        isPreview = pingHistory.isEmpty()
+                    )
+                }
+
+                // Side Status Pill: [Signal] Stable [✓]
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(statusColor.copy(alpha = 0.12f))
+                        .border(1.2.dp, statusColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = ModernIcons.Signal,
+                        contentDescription = null,
+                        tint = statusColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = statusLabel,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    StatusCheckDot(
+                        isGood = !isOffline && (avgPingForBadge == null || avgPingForBadge <= 135) && lossPct < 10,
+                        isOffline = isOffline,
+                        size = 16.dp
+                    )
                 }
             }
 
-            // Packet Loss, Spikes & Min/Avg/Max Summary Strip
+            // Packet Loss, Spikes & Min/Avg/Max Strip (shown when measurements exist)
             if (totalProbes > 0) {
                 val minVal = validPings.minOrNull()?.let { "${it}ms" } ?: "--"
                 val avgVal = if (validPings.isNotEmpty()) "${validPings.average().toLong()}ms" else "--"
@@ -357,69 +410,65 @@ fun MultiPingCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     MetricPill(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.85f),
                         label = "Loss",
                         value = "$lossPct%",
                         color = when {
-                            lossPct == 0 -> Color(0xFF00E676)
+                            lossPct == 0 -> NeonLime
                             lossPct < 10 -> Color(0xFFFFD740)
                             else -> Color(0xFFFF5252)
                         }
                     )
                     MetricPill(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.85f),
                         label = "Spikes",
                         value = "$spikeCount",
-                        color = if (spikeCount == 0) Color(0xFF00E5FF) else Color(0xFFFFD740)
+                        color = if (spikeCount == 0) NeonCyan else Color(0xFFFFD740)
                     )
                     MetricPill(
-                        modifier = Modifier.weight(1.35f),
+                        modifier = Modifier.weight(1.45f),
                         label = "Min / Avg / Max",
                         value = "$minVal / $avgVal / $maxVal",
-                        color = Color(0xFFDCE8F5)
+                        color = Color(0xFFE5F1FF)
                     )
                 }
             }
 
-            // Graph Interpretation Box
-            if (isOffline) {
-                InterpretationBadge(
-                    title = if (isAmharic) "ኦፍላይን (Offline)" else "OFFLINE",
-                    subtitle = if (isAmharic) "ኢንተርኔት አልተገናኘም — ዳታ ወይም Wi-Fi አብራ"
-                    else "No internet connection detected",
-                    meta = null,
-                    color = Color(0xFFFF5252)
-                )
-            } else if (validPings.isNotEmpty()) {
-                val avgPing = validPings.average().toLong()
-                val jitter = if (validPings.size > 1) {
-                    validPings.zipWithNext { a, b -> abs(b - a) }.average().toLong()
-                } else 0L
-                val (badgeTitle, badgeSub, badgeColor) = interpretNetwork(avgPing, jitter, lossPct, isAmharic)
-                InterpretationBadge(
-                    title = badgeTitle,
-                    subtitle = badgeSub,
-                    meta = "${avgPing}ms avg • ${jitter}ms jitter",
-                    color = badgeColor
-                )
-            }
+            // Centered subtle prompt under graph
+            Text(
+                text = when {
+                    isOffline -> if (isAmharic) "ኢንተርኔት አልተገናኘም — ዳታ ወይም Wi-Fi አብራ" else "Offline — turn on Mobile Data or Wi-Fi"
+                    isLiveMode -> if (isAmharic) "ቀጥታ እየተለካ ነው • ለማቆም Stop ንካ" else "Live monitoring active • Tap Stop to pause"
+                    validPings.isNotEmpty() -> "${validPings.average().toLong()}ms avg • ${jitterForBadge}ms jitter • Loss $lossPct%"
+                    else -> if (isAmharic) "መረጋጋቱን ለመፈተሽ Test Ping ወይም Live ንካ" else "Tap Test Ping or Live to check stability"
+                },
+                color = if (isOffline) Color(0xFFFF6E6E) else MutedSlate,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
 
-            // 2-Mode Action Row: Quick Test + Live Monitor (Start / Stop)
+            // 2-Mode Buttons: Glowing Blue [Test Ping] + Glowing Green/Red [Live / Stop]
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Mode 1: Quick Test (3 samples + DNS + Regional Servers)
+                // Mode 1: Quick Test (Blue Esports Pill)
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .weight(1.15f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             Brush.horizontalGradient(
-                                if (isQuickTesting) listOf(Color(0xFF19586E), Color(0xFF1A6D7E))
-                                else listOf(Color(0xFF00B4D8), Color(0xFF00E5FF))
+                                if (isQuickTesting) listOf(Color(0xFF154E78), Color(0xFF1A6FA8))
+                                else listOf(Color(0xFF1EA7FF), Color(0xFF007BFF), Color(0xFF00B8FF))
                             )
+                        )
+                        .border(
+                            1.2.dp,
+                            NeonCyan.copy(alpha = 0.85f),
+                            RoundedCornerShape(14.dp)
                         )
                         .clickable(enabled = !isQuickTesting) {
                             isLiveMode = false
@@ -433,6 +482,7 @@ fun MultiPingCard(
                                     mePing = null
                                     liveBarPing = null
                                     onPingUpdated(null, 100)
+                                    onServersUpdated(null, null)
                                     isQuickTesting = false
                                     return@launch
                                 }
@@ -442,7 +492,6 @@ fun MultiPingCard(
                                 spikeCount = 0
                                 pingHistory = emptyList()
 
-                                // Measure regional game servers concurrently
                                 val (eu, me) = withContext(Dispatchers.IO) {
                                     coroutineScope {
                                         val euJob = async { measureRealPing(SERVER_EUROPE, 443, 2400) }
@@ -452,8 +501,8 @@ fun MultiPingCard(
                                 }
                                 euPing = eu
                                 mePing = me
+                                onServersUpdated(eu, me)
 
-                                // 3 quick DNS stability samples
                                 repeat(3) {
                                     val (cf, gg) = withContext(Dispatchers.IO) {
                                         coroutineScope {
@@ -493,11 +542,11 @@ fun MultiPingCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         if (isQuickTesting) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
                                 color = Color.White
                             )
@@ -506,34 +555,39 @@ fun MultiPingCard(
                                 imageVector = ModernIcons.Bolt,
                                 contentDescription = null,
                                 tint = Color(0xFF04101C),
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
                             text = if (isQuickTesting) {
                                 if (isAmharic) "እየለካ..." else "Testing..."
                             } else {
-                                if (isAmharic) "ፈጣን ፍተሻ" else "Quick Test"
+                                if (isAmharic) "Test Ping" else "Test Ping"
                             },
                             color = if (isQuickTesting) Color.White else Color(0xFF04101C),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black
                         )
                     }
                 }
 
-                // Mode 2: Continuous Live Graph (Start / Stop)
+                // Mode 2: Continuous Live Monitor (Green / Red Pill)
                 Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .weight(0.85f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(
                             if (isLiveMode) {
-                                Brush.horizontalGradient(listOf(Color(0xFFD32F2F), Color(0xFFFF5252)))
+                                Brush.horizontalGradient(listOf(Color(0xFFC62828), Color(0xFFFF3D3D)))
                             } else {
-                                Brush.horizontalGradient(listOf(Color(0xFF00B86B), Color(0xFF00E676)))
+                                Brush.horizontalGradient(listOf(Color(0xFF009E2A), Color(0xFF39E62E)))
                             }
+                        )
+                        .border(
+                            1.2.dp,
+                            if (isLiveMode) Color(0xFFFF8A80) else NeonLime.copy(alpha = 0.85f),
+                            RoundedCornerShape(14.dp)
                         )
                         .clickable(enabled = !isQuickTesting) {
                             if (isLiveMode) {
@@ -550,7 +604,7 @@ fun MultiPingCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         if (isLiveMode) {
                             Box(
@@ -563,18 +617,18 @@ fun MultiPingCard(
                                 imageVector = ModernIcons.Pulse,
                                 contentDescription = null,
                                 tint = Color(0xFF04101C),
-                                modifier = Modifier.size(17.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                         Text(
                             text = if (isLiveMode) {
-                                if (isAmharic) "አቁም (Stop)" else "Stop Live"
+                                if (isAmharic) "አቁም" else "Stop"
                             } else {
-                                if (isAmharic) "ላይቭ ግራፍ" else "Live Graph"
+                                if (isAmharic) "ላይቭ" else "Live"
                             },
                             color = if (isLiveMode) Color.White else Color(0xFF04101C),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black
                         )
                     }
                 }
@@ -590,42 +644,40 @@ private fun LiveNetworkBar(
     isAmharic: Boolean
 ) {
     val targetFraction = when {
-        isOffline || pingMs == null -> 0.06f
+        isOffline || pingMs == null -> 0.08f
         pingMs <= 55 -> 1.0f
         pingMs <= 85 -> 0.84f
-        pingMs <= 125 -> 0.65f
-        pingMs <= 170 -> 0.44f
-        else -> 0.24f
+        pingMs <= 125 -> 0.66f
+        pingMs <= 170 -> 0.45f
+        else -> 0.25f
     }
     val animatedFill by animateFloatAsState(
         targetValue = targetFraction,
         animationSpec = tween(durationMillis = 450),
         label = "liveNetBar"
     )
-    val barColor = when {
+    val barBrush = when {
+        isOffline || pingMs == null -> Brush.horizontalGradient(listOf(Color(0xFFD50000), Color(0xFFFF5252)))
+        pingMs <= 125 -> Brush.horizontalGradient(listOf(NeonLime, VividGreen, NeonCyan))
+        pingMs <= 170 -> Brush.horizontalGradient(listOf(Color(0xFFFFB300), Color(0xFFFFEA00)))
+        else -> Brush.horizontalGradient(listOf(Color(0xFFD50000), Color(0xFFFF5252)))
+    }
+    val accentColor = when {
         isOffline || pingMs == null -> Color(0xFFFF5252)
-        pingMs <= 75 -> Color(0xFF00E676)
-        pingMs <= 125 -> Color(0xFF00E5FF)
+        pingMs <= 85 -> NeonLime
+        pingMs <= 125 -> NeonCyan
         pingMs <= 170 -> Color(0xFFFFD740)
         else -> Color(0xFFFF5252)
-    }
-    val qualityLabel = when {
-        isOffline -> if (isAmharic) "ኢንተርኔት የለም" else "No Signal"
-        pingMs == null -> if (isAmharic) "በመፈተሽ ላይ..." else "Checking..."
-        pingMs <= 75 -> if (isAmharic) "እጅግ ፈጣን" else "Strong"
-        pingMs <= 125 -> if (isAmharic) "ጥሩ" else "Good"
-        pingMs <= 170 -> if (isAmharic) "መካከለኛ" else "Fair"
-        else -> if (isAmharic) "ደካማ" else "Weak"
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF0E1D2E).copy(alpha = 0.78f))
-            .border(1.dp, barColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+            .background(CardInnerBg.copy(alpha = 0.85f))
+            .border(1.dp, ElectricBlue.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -639,76 +691,201 @@ private fun LiveNetworkBar(
                 Box(
                     modifier = Modifier
                         .size(7.dp)
-                        .background(barColor, CircleShape)
+                        .background(accentColor, CircleShape)
                 )
                 Text(
-                    text = "LIVE BAR • $transportLabel",
-                    color = Color(0xFFDCE8F5),
+                    text = "LIVE • $transportLabel",
+                    color = Color(0xFFE1EEFF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             Text(
-                text = if (pingMs != null && !isOffline) "$qualityLabel • ${pingMs}ms" else qualityLabel,
-                color = barColor,
+                text = when {
+                    isOffline -> if (isAmharic) "ኦፍላይን" else "Offline"
+                    pingMs == null -> if (isAmharic) "በመለካት ላይ..." else "Checking..."
+                    else -> "${pingMs} ms"
+                },
+                color = accentColor,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.Black
             )
         }
 
-        // Smooth glowing live progress bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
+                .height(7.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF16273A))
+                .background(Color(0xFF13294B))
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(animatedFill.coerceIn(0.05f, 1f))
+                    .fillMaxWidth(animatedFill.coerceIn(0.06f, 1f))
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(barColor.copy(alpha = 0.65f), barColor)
-                        )
-                    )
+                    .background(barBrush)
             )
         }
     }
 }
 
 @Composable
-private fun StatusChip(text: String, color: Color) {
+private fun DnsProviderTile(
+    modifier: Modifier = Modifier,
+    title: String,
+    host: String,
+    pingMs: Long?,
+    isOffline: Boolean,
+    isGoogle: Boolean
+) {
+    val subText = when {
+        isOffline -> "Offline"
+        pingMs != null && pingMs > 0 -> "$host • ${pingMs}ms"
+        pingMs != null && pingMs < 0 -> "Failed"
+        else -> host
+    }
+    val isGood = !isOffline && (pingMs == null || pingMs > 0)
+
     Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .border(1.dp, color.copy(alpha = 0.4f), CircleShape)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardInnerBg.copy(alpha = 0.92f))
+            .border(1.dp, Color(0xFF1B3D6E), RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .background(color, CircleShape)
-        )
-        Text(
-            text = text,
-            color = color,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
+        if (isGoogle) {
+            GoogleGLogo(modifier = Modifier.size(26.dp))
+        } else {
+            Icon(
+                imageVector = ModernIcons.Cloud,
+                contentDescription = null,
+                tint = ElectricBlue,
+                modifier = Modifier.size(26.dp)
+            )
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subText,
+                color = if (isOffline || (pingMs != null && pingMs < 0)) Color(0xFFFF6E6E) else MutedSlate,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        StatusCheckDot(
+            isGood = isGood,
+            isOffline = isOffline || (pingMs != null && pingMs < 0),
+            size = 18.dp
         )
     }
 }
 
 @Composable
-private fun PingMiniTile(
+private fun GoogleGLogo(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val strokeW = size.width * 0.20f
+        val inset = strokeW / 2f
+        val arcSize = Size(size.width - strokeW, size.height - strokeW)
+        val topLeft = Offset(inset, inset)
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+
+        // Red (top)
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = 212f,
+            sweepAngle = 105f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+        )
+        // Yellow (left)
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = 136f,
+            sweepAngle = 80f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+        )
+        // Green (bottom)
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 46f,
+            sweepAngle = 94f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+        )
+        // Blue (right) + horizontal crossbar
+        drawArc(
+            color = Color(0xFF4285F4),
+            startAngle = -6f,
+            sweepAngle = 56f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = strokeW, cap = StrokeCap.Butt)
+        )
+        drawLine(
+            color = Color(0xFF4285F4),
+            start = Offset(cx, cy),
+            end = Offset(size.width - inset * 0.4f, cy),
+            strokeWidth = strokeW,
+            cap = StrokeCap.Butt
+        )
+    }
+}
+
+@Composable
+private fun StatusCheckDot(
+    isGood: Boolean,
+    isOffline: Boolean,
+    size: androidx.compose.ui.unit.Dp
+) {
+    val bg = when {
+        isOffline -> Color(0xFFFF5252)
+        isGood -> Color(0xFF2FE53E)
+        else -> Color(0xFFFFD740)
+    }
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(bg),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!isOffline) {
+            Icon(
+                imageVector = ModernIcons.Check,
+                contentDescription = null,
+                tint = Color(0xFF041418),
+                modifier = Modifier.size(size * 0.68f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun ServerMiniTile(
     modifier: Modifier = Modifier,
     title: String,
-    sub: String,
     pingMs: Long?,
     isOffline: Boolean
 ) {
@@ -716,34 +893,40 @@ private fun PingMiniTile(
         isOffline -> "Offline"
         pingMs == null -> "--"
         pingMs < 0 -> "Failed"
-        else -> "$pingMs ms"
+        else -> "${pingMs} ms"
     }
     val valueColor = when {
         isOffline || (pingMs != null && pingMs < 0) -> Color(0xFFFF5252)
-        pingMs == null -> Color(0xFF7D95AE)
-        pingMs <= 75 -> Color(0xFF00E676)
-        pingMs <= 125 -> Color(0xFF00E5FF)
-        pingMs <= 175 -> Color(0xFFFFD740)
+        pingMs == null -> MutedSlate
+        pingMs <= 105 -> NeonLime
+        pingMs <= 155 -> NeonCyan
+        pingMs <= 200 -> Color(0xFFFFD740)
         else -> Color(0xFFFF5252)
     }
 
-    Column(
+    Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFF102033).copy(alpha = 0.72f))
-            .border(1.dp, Color(0xFF1E354D), RoundedCornerShape(12.dp))
-            .padding(horizontal = 11.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(Color(0xFF081833))
+            .border(1.dp, Color(0xFF16325C), RoundedCornerShape(11.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = Color(0xFFDCE8F5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(sub, color = Color(0xFF6B849E), fontSize = 10.sp)
-            Text(valueText, color = valueColor, fontSize = 12.sp, fontWeight = FontWeight.Black)
-        }
+        Text(
+            text = title,
+            color = Color(0xFFCDE0F8),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = valueText,
+            color = valueColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Black
+        )
     }
 }
 
@@ -757,118 +940,22 @@ private fun MetricPill(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF0D1C2D))
-            .border(1.dp, Color(0xFF1B3148), RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .background(Color(0xFF081730))
+            .border(1.dp, Color(0xFF16325C), RoundedCornerShape(10.dp))
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(label, color = Color(0xFF7D95AE), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+        Text(label, color = MutedSlate, fontSize = 9.sp, fontWeight = FontWeight.Medium)
         Text(value, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 
 @Composable
-private fun InterpretationBadge(
-    title: String,
-    subtitle: String,
-    meta: String?,
-    color: Color
+private fun PingStabilityGraph(
+    history: List<Long>,
+    isPreview: Boolean
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.1f))
-            .border(1.dp, color.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(color, CircleShape)
-                )
-                Text(
-                    text = title,
-                    color = color,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
-            if (meta != null) {
-                Text(
-                    text = meta,
-                    color = Color(0xFFB7CAE0),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-        }
-        Text(text = subtitle, color = Color(0xFFD0DCE8), fontSize = 11.sp)
-    }
-}
-
-private fun interpretNetwork(
-    avgPing: Long,
-    jitter: Long,
-    lossPct: Int,
-    isAmharic: Boolean
-): Triple<String, String, Color> {
-    val stableText = if (jitter <= 25 && lossPct == 0) {
-        if (isAmharic) "የተረጋጋ" else "Stable"
-    } else {
-        if (isAmharic) "የሚዋዥቅ" else "Unstable"
-    }
-
-    if (lossPct >= 15) {
-        return Triple(
-            if (isAmharic) "BAD • ፓኬት እየጠፋ ነው ($lossPct%)" else "BAD • HIGH PACKET LOSS ($lossPct%)",
-            if (isAmharic) "ጨዋታ ሊቆራረጥ ይችላል — 4G/Wi-Fi ወይም ቦታ ቀይር"
-            else "High freeze/disconnect risk — switch 4G or Wi-Fi",
-            Color(0xFFFF5252)
-        )
-    }
-
-    return when {
-        avgPing <= 65 && lossPct == 0 -> Triple(
-            if (isAmharic) "EXCELLENT • እጅግ ጥሩ" else "EXCELLENT",
-            if (isAmharic) "ሁኔታ: $stableText • ያለ ላግ ለመጫወት ምርጥ ነው"
-            else "$stableText connection • Best for lag-free eFootball",
-            Color(0xFF00E676)
-        )
-        avgPing <= 115 && lossPct < 5 -> Triple(
-            if (isAmharic) "GOOD • ጥሩ" else "GOOD",
-            if (isAmharic) "ሁኔታ: $stableText • ለኦንላይን ጨዋታ ጥሩ ነው"
-            else "$stableText connection • Smooth online gameplay",
-            Color(0xFF00E5FF)
-        )
-        avgPing <= 170 -> Triple(
-            if (isAmharic) "FAIR • መካከለኛ" else "FAIR",
-            if (isAmharic) "ሁኔታ: $stableText • ትንሽ መዘግየት ሊኖር ይችላል"
-            else "$stableText connection • Slight input delay possible",
-            Color(0xFFFFD740)
-        )
-        else -> Triple(
-            if (isAmharic) "BAD • ደካማ" else "BAD",
-            if (isAmharic) "ሁኔታ: $stableText • 4G/Wi-Fi ወይም ቦታ ቀይር"
-            else "$stableText connection • High lag risk, switch 4G/Wi-Fi",
-            Color(0xFFFF5252)
-        )
-    }
-}
-
-@Composable
-private fun PingStabilityGraph(history: List<Long>) {
     Canvas(modifier = Modifier.fillMaxSize()) {
         val valid = history.filter { it > 0 }
         val maxVal = (valid.maxOrNull() ?: 120L).coerceAtLeast(120L).toFloat()
@@ -877,16 +964,15 @@ private fun PingStabilityGraph(history: List<Long>) {
         val padY = 8.dp.toPx()
         val usableH = (h - padY * 2).coerceAtLeast(1f)
 
-        val dash = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+        // Subtle grid lines matching Esports graph
+        val gridColor = Color(0xFF193763).copy(alpha = 0.55f)
         for (i in 1..2) {
             val y = h * i / 3f
-            drawLine(
-                color = Color(0xFF1E354D).copy(alpha = 0.7f),
-                start = Offset(0f, y),
-                end = Offset(w, y),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = dash
-            )
+            drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1.dp.toPx())
+        }
+        for (i in 1..4) {
+            val x = w * i / 5f
+            drawLine(gridColor.copy(alpha = 0.35f), Offset(x, 0f), Offset(x, h), strokeWidth = 1.dp.toPx())
         }
 
         val stepX = if (history.size > 1) w / (history.size - 1) else w
@@ -894,6 +980,7 @@ private fun PingStabilityGraph(history: List<Long>) {
         val validPoints = mutableListOf<Pair<Offset, Color>>()
         val lossOffsets = mutableListOf<Offset>()
         var startedLine = false
+        val alphaFactor = if (isPreview) 0.55f else 1f
 
         history.forEachIndexed { index, value ->
             val x = if (history.size > 1) index * stepX else w / 2f
@@ -909,8 +996,9 @@ private fun PingStabilityGraph(history: List<Long>) {
                     linePath.lineTo(x, y)
                 }
                 val dotColor = when {
-                    value <= 65 -> Color(0xFF00E676)
-                    value <= 115 -> Color(0xFF00E5FF)
+                    isPreview -> NeonCyan
+                    value <= 70 -> NeonCyan
+                    value <= 125 -> VividGreen
                     value <= 165 -> Color(0xFFFFD740)
                     else -> Color(0xFFFF5252)
                 }
@@ -928,16 +1016,14 @@ private fun PingStabilityGraph(history: List<Long>) {
             drawPath(
                 path = fillPath,
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF00E5FF).copy(alpha = 0.22f), Color.Transparent)
+                    colors = listOf(NeonCyan.copy(alpha = 0.28f * alphaFactor), Color.Transparent)
                 )
             )
             drawPath(
                 path = linePath,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(Color(0xFF00E5FF), Color(0xFF00E676))
-                ),
+                color = NeonCyan.copy(alpha = alphaFactor),
                 style = Stroke(
-                    width = 2.3.dp.toPx(),
+                    width = 2.4.dp.toPx(),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round
                 )
@@ -945,11 +1031,10 @@ private fun PingStabilityGraph(history: List<Long>) {
         }
 
         validPoints.forEach { (pt, color) ->
-            drawCircle(color = color.copy(alpha = 0.26f), radius = 5.5.dp.toPx(), center = pt)
-            drawCircle(color = color, radius = 3.dp.toPx(), center = pt)
+            drawCircle(color = color.copy(alpha = 0.32f * alphaFactor), radius = 6.dp.toPx(), center = pt)
+            drawCircle(color = color.copy(alpha = alphaFactor), radius = 3.2.dp.toPx(), center = pt)
         }
 
-        // Draw red X markers for packet loss drops
         val crossSize = 4.dp.toPx()
         lossOffsets.forEach { pt ->
             drawLine(
@@ -967,6 +1052,23 @@ private fun PingStabilityGraph(history: List<Long>) {
                 cap = StrokeCap.Round
             )
         }
+    }
+}
+
+private fun getStatusBadge(
+    avgPing: Long?,
+    jitter: Long,
+    lossPct: Int,
+    isOffline: Boolean,
+    isAmharic: Boolean
+): Pair<String, Color> {
+    return when {
+        isOffline -> (if (isAmharic) "ኦፍላይን" else "Offline") to Color(0xFFFF5252)
+        lossPct >= 15 -> (if (isAmharic) "ደካማ" else "Loss") to Color(0xFFFF5252)
+        avgPing == null -> (if (isAmharic) "ዝግጁ" else "Ready") to NeonCyan
+        avgPing <= 115 && jitter <= 30 && lossPct < 5 -> (if (isAmharic) "የተረጋጋ" else "Stable") to Color(0xFF2FE53E)
+        avgPing <= 165 -> (if (isAmharic) "መካከለኛ" else "Fair") to Color(0xFFFFD740)
+        else -> (if (isAmharic) "ላግ" else "High") to Color(0xFFFF5252)
     }
 }
 
