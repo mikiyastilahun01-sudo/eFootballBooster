@@ -15,7 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -73,7 +72,6 @@ fun BoostOverlay(
                 indication = null
             ) { /* block touches behind overlay */ }
     ) {
-        // Matching esports neon background streaks
         BoostNeonBackground()
 
         Column(
@@ -85,18 +83,15 @@ fun BoostOverlay(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Brand Header (Icon box + eFootball Booster ET)
             Spacer(modifier = Modifier.height(10.dp))
             BoostHeaderBrand()
 
-            // Center Circular Neon Ring with Animated Rocket + %
             BoostCircularGauge(
                 progress = animatedProgress,
                 percent = displayPercent,
                 isDone = isDone
             )
 
-            // Bottom Status & Done Controls
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -107,7 +102,6 @@ fun BoostOverlay(
                 val activeHeading = if (isDone) "Boost Complete!" else stepText.ifBlank { "Cleaning background apps..." }
                 TwoToneStatusText(text = activeHeading)
 
-                // Secondary subtitle with neon green side lines
                 Row(
                     modifier = Modifier.fillMaxWidth(0.92f),
                     verticalAlignment = Alignment.CenterVertically,
@@ -144,7 +138,6 @@ fun BoostOverlay(
                 }
 
                 if (isDone) {
-                    // Result summary pill
                     if (resultText.isNotBlank()) {
                         Row(
                             modifier = Modifier
@@ -172,7 +165,6 @@ fun BoostOverlay(
 
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    // Neon Done Button
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.76f)
@@ -208,7 +200,6 @@ private fun BoostHeaderBrand() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Glowing rounded square mini logo badge
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -259,7 +250,6 @@ private fun BoostHeaderBrand() {
                     )
                 )
             )
-            // Subtle glowing cyan underline
             Box(
                 modifier = Modifier
                     .width(210.dp)
@@ -358,7 +348,6 @@ private fun BoostCircularGauge(
             val arcSize = Size(w - inset * 2, h - inset * 2)
             val topLeft = Offset(inset, inset)
 
-            // Dark glowing radial interior
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -373,7 +362,6 @@ private fun BoostCircularGauge(
                 center = Offset(cx, cy)
             )
 
-            // Outer glowing blue-cyan track ring
             drawArc(
                 color = BoostCyan.copy(alpha = 0.24f),
                 startAngle = 0f,
@@ -395,7 +383,6 @@ private fun BoostCircularGauge(
                 style = Stroke(width = ringStroke, cap = StrokeCap.Round)
             )
 
-            // Active Neon Lime-Green Progress Arc (glow + sharp core)
             val sweep = (progress * 360f).coerceIn(12f, 360f)
             drawArc(
                 color = BoostLime.copy(alpha = 0.34f),
@@ -419,7 +406,6 @@ private fun BoostCircularGauge(
             )
         }
 
-        // Inside the Ring: Rocket + Bold Italic Percentage
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -459,7 +445,6 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
 
         translate(left = bobPx * 0.7f, top = -bobPx * 0.7f) {
             rotate(degrees = 45f, pivot = Offset(cx, cy)) {
-                // Speed lines trailing behind rocket
                 val streakColor = BoostCyan.copy(alpha = 0.25f)
                 drawLine(
                     brush = Brush.verticalGradient(listOf(streakColor, Color.Transparent)),
@@ -476,11 +461,10 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                     cap = StrokeCap.Round
                 )
 
-                // Animated exhaust flame
                 val flameLen = h * 0.26f * flameScale
                 val outerFlame = Path().apply {
                     moveTo(cx - w * 0.08f, cy + h * 0.20f)
-                    quadraticTo(cx, cy + h * 0.24f + flameLen, cx + w * 0.08f, cy + h * 0.20f)
+                    quadraticBezierTo(cx, cy + h * 0.24f + flameLen, cx + w * 0.08f, cy + h * 0.20f)
                     close()
                 }
                 drawPath(
@@ -491,12 +475,11 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                 )
                 val innerFlame = Path().apply {
                     moveTo(cx - w * 0.045f, cy + h * 0.20f)
-                    quadraticTo(cx, cy + h * 0.20f + flameLen * 0.68f, cx + w * 0.045f, cy + h * 0.20f)
+                    quadraticBezierTo(cx, cy + h * 0.20f + flameLen * 0.68f, cx + w * 0.045f, cy + h * 0.20f)
                     close()
                 }
                 drawPath(path = innerFlame, color = Color(0xFFFFF59D))
 
-                // Left & Right metallic blue fins
                 val leftFin = Path().apply {
                     moveTo(cx - w * 0.13f, cy + h * 0.04f)
                     lineTo(cx - w * 0.26f, cy + h * 0.21f)
@@ -513,7 +496,6 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                 drawPath(path = leftFin, brush = finBrush)
                 drawPath(path = rightFin, brush = finBrush)
 
-                // Rocket main white body
                 val bodyPath = Path().apply {
                     moveTo(cx, cy - h * 0.34f)
                     cubicTo(
@@ -536,12 +518,11 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                     )
                 )
 
-                // Red nose cone
                 val nosePath = Path().apply {
                     moveTo(cx, cy - h * 0.34f)
-                    quadraticTo(cx + w * 0.10f, cy - h * 0.22f, cx + w * 0.115f, cy - h * 0.15f)
-                    quadraticTo(cx, cy - h * 0.12f, cx - w * 0.115f, cy - h * 0.15f)
-                    quadraticTo(cx - w * 0.10f, cy - h * 0.22f, cx, cy - h * 0.34f)
+                    quadraticBezierTo(cx + w * 0.10f, cy - h * 0.22f, cx + w * 0.115f, cy - h * 0.15f)
+                    quadraticBezierTo(cx, cy - h * 0.12f, cx - w * 0.115f, cy - h * 0.15f)
+                    quadraticBezierTo(cx - w * 0.10f, cy - h * 0.22f, cx, cy - h * 0.34f)
                     close()
                 }
                 drawPath(
@@ -549,7 +530,6 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                     brush = Brush.horizontalGradient(listOf(Color(0xFFFF5252), Color(0xFFD50000)))
                 )
 
-                // Red center tail fin / collar
                 val centerFin = Path().apply {
                     moveTo(cx - w * 0.03f, cy + h * 0.08f)
                     lineTo(cx + w * 0.03f, cy + h * 0.08f)
@@ -559,7 +539,6 @@ private fun RocketVectorCanvas(bobPx: Float, flameScale: Float) {
                 }
                 drawPath(path = centerFin, color = Color(0xFFFF1744))
 
-                // Blue circular porthole window
                 val winCenter = Offset(cx, cy - h * 0.02f)
                 drawCircle(color = Color(0xFF90A4AE), radius = w * 0.082f, center = winCenter)
                 drawCircle(
@@ -666,19 +645,16 @@ private fun BoostNeonBackground() {
             )
         }
 
-        // Top-left & Top-right streaks
         drawNeonStreak(Offset(-w * 0.10f, h * 0.15f), Offset(w * 0.42f, -h * 0.03f), BoostCyan, 5.dp.toPx(), 24.dp.toPx())
         drawNeonStreak(Offset(-w * 0.06f, h * 0.22f), Offset(w * 0.35f, h * 0.04f), BoostLime, 6.dp.toPx(), 26.dp.toPx())
         drawNeonStreak(Offset(w * 0.58f, h * 0.24f), Offset(w * 1.12f, h * 0.04f), BoostCyan, 5.dp.toPx(), 24.dp.toPx())
         drawNeonStreak(Offset(w * 0.64f, h * 0.38f), Offset(w * 1.12f, h * 0.18f), BoostBlue, 3.dp.toPx(), 16.dp.toPx())
 
-        // Bottom-left & Bottom-right streaks
         drawNeonStreak(Offset(-w * 0.10f, h * 0.88f), Offset(w * 0.38f, h * 0.66f), BoostBlue, 4.dp.toPx(), 20.dp.toPx())
         drawNeonStreak(Offset(-w * 0.05f, h * 1.02f), Offset(w * 0.50f, h * 0.77f), BoostCyan, 5.dp.toPx(), 24.dp.toPx())
         drawNeonStreak(Offset(w * 0.46f, h * 1.04f), Offset(w * 1.12f, h * 0.74f), BoostLime, 6.dp.toPx(), 28.dp.toPx())
         drawNeonStreak(Offset(w * 0.56f, h * 0.90f), Offset(w * 1.12f, h * 0.62f), BoostCyan, 4.dp.toPx(), 20.dp.toPx())
 
-        // Subtle geometric circuit lines
         val circuitTop = Path().apply {
             moveTo(w * 0.45f, h * 0.18f)
             lineTo(w * 0.74f, h * 0.09f)
