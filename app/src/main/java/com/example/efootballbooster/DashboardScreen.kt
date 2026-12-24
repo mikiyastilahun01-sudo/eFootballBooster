@@ -65,6 +65,8 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(readDeviceInfo(context)) }
     var storageInfo by remember { mutableStateOf(getStorageInfoGb()) }
+    var livePingMs by remember { mutableStateOf<Long?>(null) }
+    var packetLossPct by remember { mutableStateOf(0) }
 
     var selectedMode by remember { mutableStateOf(loadSelectedMode(context)) }
     var isAmharic by remember { mutableStateOf(loadIsAmharic(context)) }
@@ -366,6 +368,17 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
+                MatchReadinessCard(
+                    livePingMs = livePingMs,
+                    packetLossPct = packetLossPct,
+                    isOffline = info.network == "Offline" || (livePingMs == null && packetLossPct == 100),
+                    tempC = info.tempC,
+                    availableRamGb = info.availableGb,
+                    freeStorageGb = storageInfo.first,
+                    selectedMode = selectedMode,
+                    isAmharic = isAmharic
+                )
+
                 GameModeSelector(
                     selectedMode = selectedMode,
                     isAmharic = isAmharic,
@@ -541,7 +554,13 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                         }
                     }
                 }
-                MultiPingCard(strings = strings)
+                MultiPingCard(
+                    strings = strings,
+                    onPingUpdated = { avgPing, loss ->
+                        livePingMs = avgPing
+                        packetLossPct = loss
+                    }
+                )
 
                 QuickTogglesCard(
                     strings = strings,
