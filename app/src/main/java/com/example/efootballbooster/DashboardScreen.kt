@@ -64,6 +64,8 @@ private const val EFOOTBALL_PACKAGE = "jp.konami.pesam"
 private const val TELEGRAM_USERNAME = "@micah_t"
 private const val TELEGRAM_URL = "https://t.me/micah_t"
 private const val APP_VERSION = "1.1.0"
+private const val EXTRA_PREFS_NAME = "efootball_booster_extra_prefs"
+private const val KEY_THERMAL_LIMIT = "thermal_alert_limit"
 
 private val DashBgTop = Color(0xFF030B1D)
 private val DashBgMid = Color(0xFF061635)
@@ -92,17 +94,16 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
     var storageInfo by remember { mutableStateOf(getStorageInfoGb()) }
     var livePingMs by remember { mutableStateOf<Long?>(null) }
     var packetLossPct by remember { mutableStateOf(0) }
-    var euPingMs by remember { mutableStateOf<Long?>(null) }
-    var mePingMs by remember { mutableStateOf<Long?>(null) }
 
     var selectedTab by remember { mutableStateOf(0) }
     var selectedMode by remember { mutableStateOf(loadSelectedMode(context)) }
     var isAmharic by remember { mutableStateOf(loadIsAmharic(context)) }
     var autoBoostOnLaunch by remember { mutableStateOf(loadAutoBoost(context)) }
+    var thermalAlertTemp by remember { mutableStateOf(loadThermalLimit(context)) }
     val strings = if (isAmharic) AmharicStrings else EnglishStrings
 
     var menuExpanded by remember { mutableStateOf(false) }
-    var showTipsDialog by remember { mutableStateOf(false) }
+    var showResetDialog by remember { mutableStateOf(false) }
 
     var showBoostOverlay by remember { mutableStateOf(false) }
     var boostProgress by remember { mutableStateOf(0) }
@@ -134,7 +135,7 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
         }
     }
 
-    val hotThreshold = if (selectedMode == "Cool Mode") 38f else 40f
+    val hotThreshold = if (selectedMode == "Cool Mode") minOf(thermalAlertTemp, 38f) else thermalAlertTemp
     val hot = (info.tempC ?: 0f) >= hotThreshold
     val lowStorage = storageInfo.first < 3.0f
     val isOffline = info.network == "Offline" || (livePingMs == null && packetLossPct == 100)
@@ -162,9 +163,9 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                     },
                     onOpenUpdates = { openTelegram(context) },
                     onOpenTelegram = { openTelegram(context) },
-                    onOpenTips = { showTipsDialog = true },
+                    onOpenTips = { selectedTab = 1 },
                     onShare = { shareApp(context) },
-                    onOpenAbout = { selectedTab = 3 }
+                    onOpenAbout = { selectedTab = 2 }
                 )
             },
             bottomBar = {
@@ -216,13 +217,13 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                                             }
                                         }
                                         "Cool Mode" -> {
-                                            if ((info.tempC ?: 0f) >= 38f && FloatingHudService.isRunning.value) {
+                                            if ((info.tempC ?: 0f) >= hotThreshold && FloatingHudService.isRunning.value) {
                                                 try {
                                                     context.stopService(Intent(context, FloatingHudService::class.java))
                                                     extras.add("HUD Paused")
                                                 } catch (_: Exception) {}
                                             }
-                                            extras.add("38°C Guard")
+                                            extras.add("${hotThreshold.toInt()}°C Guard")
                                         }
                                     }
                                     for (p in 60..85 step 8) {
@@ -297,6 +298,17 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                             }
                         )
 
+                        MatchReadinessCard(
+                            livePingMs = livePingMs,
+                            packetLossPct = packetLossPct,
+                            isOffline = isOffline,
+                            tempC = info.tempC,
+                            availableRamGb = info.availableGb,
+                            freeStorageGb = storageInfo.first,
+                            selectedMode = selectedMode,
+                            isAmharic = isAmharic
+                        )
+
                         DeviceHealthEsportsCard(
                             phoneName = cleanPhoneName,
                             availableRamGb = info.availableGb,
@@ -305,6 +317,7 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                             totalStorageGb = storageInfo.second,
                             tempC = info.tempC,
                             hot = hot,
+                            hotThreshold = hotThreshold,
                             lowStorage = lowStorage,
                             healthy = healthy,
                             selectedMode = selectedMode,
@@ -328,31 +341,10 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                             onPingUpdated = { avgPing, loss ->
                                 livePingMs = avgPing
                                 packetLossPct = loss
-                            },
-                            onServersUpdated = { eu, me ->
-                                euPingMs = eu
-                                mePingMs = me
                             }
                         )
-                    }
 
-                    1 -> {
-                        StatsTabContent(
-                            livePingMs = livePingMs,
-                            packetLossPct = packetLossPct,
-                            isOffline = isOffline,
-                            euPingMs = euPingMs,
-                            mePingMs = mePingMs,
-                            info = info,
-                            storageInfo = storageInfo,
-                            selectedMode = selectedMode,
-                            isAmharic = isAmharic,
-                            onGoHomeForPing = { selectedTab = 0 }
-                        )
-                    }
-
-                    2 -> {
-                        SettingsTabContent(
+                        QuickTogglesCard(
                             strings = strings,
                             totalRamGb = info.totalGb,
                             isAmharic = isAmharic,
@@ -360,12 +352,24 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
                             onAutoBoostChange = { checked ->
                                 autoBoostOnLaunch = checked
                                 saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
-                            },
-                            onToggleLanguage = {
-                                isAmharic = !isAmharic
+                            }
+                        )
+                    }
+
+                    1 -> {
+                        SettingsTabContent(
+                            isAmharic = isAmharic,
+                            thermalAlertTemp = thermalAlertTemp,
+                            selectedMode = selectedMode,
+                            onSelectLanguage = { amharic ->
+                                isAmharic = amharic
                                 saveAppPrefs(context, isAmharic, selectedMode, autoBoostOnLaunch)
                             },
-                            onOpenTips = { showTipsDialog = true }
+                            onSelectThermalLimit = { limit ->
+                                thermalAlertTemp = limit
+                                saveThermalLimit(context, limit)
+                            },
+                            onRequestReset = { showResetDialog = true }
                         )
                     }
 
@@ -393,10 +397,24 @@ fun DashboardScreen(onAllowPermission: () -> Unit) {
         }
     }
 
-    if (showTipsDialog) {
-        LagFixTipsDialog(
+    if (showResetDialog) {
+        ResetConfirmDialog(
             isAmharic = isAmharic,
-            onDismiss = { showTipsDialog = false }
+            onDismiss = { showResetDialog = false },
+            onConfirm = {
+                selectedMode = "Balanced"
+                autoBoostOnLaunch = false
+                isAmharic = false
+                thermalAlertTemp = 40f
+                saveAppPrefs(context, false, "Balanced", false)
+                saveThermalLimit(context, 40f)
+                showResetDialog = false
+                Toast.makeText(
+                    context,
+                    "Settings reset to default",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         )
     }
 }
@@ -421,10 +439,8 @@ private fun EsportsHeroHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Crowned 'e' glowing emblem
         CrownedELogo()
 
-        // Bold italic EFOOTBALL BOOSTER ET + slogan
         Column(modifier = Modifier.weight(1f)) {
             val glow = Shadow(
                 color = DashBlue.copy(alpha = 0.6f),
@@ -479,7 +495,6 @@ private fun EsportsHeroHeader(
             )
         }
 
-        // Green PRO Crown Badge
         Column(
             modifier = Modifier
                 .size(42.dp)
@@ -508,7 +523,6 @@ private fun EsportsHeroHeader(
             )
         }
 
-        // Overflow Menu
         Box {
             IconButton(
                 onClick = { onMenuExpandChange(true) },
@@ -698,7 +712,6 @@ private fun EsportsModeSelector(
             }
         }
 
-        // Rocket subtitle line matching design
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
@@ -736,6 +749,7 @@ private fun DeviceHealthEsportsCard(
     totalStorageGb: Float,
     tempC: Float?,
     hot: Boolean,
+    hotThreshold: Float,
     lowStorage: Boolean,
     healthy: Boolean,
     selectedMode: String,
@@ -749,7 +763,6 @@ private fun DeviceHealthEsportsCard(
         .coerceIn(0.18f, 1f)
 
     EsportsCard {
-        // Header row: Heart icon + Title/Subtitle + Healthy Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -818,7 +831,6 @@ private fun DeviceHealthEsportsCard(
             }
         }
 
-        // 4-Column Horizontal Metric Strip (Phone | RAM Free | Free Storage | Battery Temp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -862,7 +874,6 @@ private fun DeviceHealthEsportsCard(
             )
         }
 
-        // Glowing Full-Width Health Bar (Green -> Cyan -> Blue)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -913,10 +924,11 @@ private fun DeviceHealthEsportsCard(
             ) {
                 Text(
                     text = if (selectedMode == "Cool Mode") {
-                        if (isAmharic) "Cool Mode ማስጠንቀቂያ (38°C+): ብሩህነት ቀንስ፣ ቻርጅ እያደረግክ አትጫወት!"
-                        else "Cool Mode Alert (38°C+): Lower brightness & unplug charger!"
+                        if (isAmharic) "Cool Mode ማስጠንቀቂያ (${hotThreshold.toInt()}°C+): ብሩህነት ቀንስ፣ ቻርጅ እያደረግክ አትጫወት!"
+                        else "Cool Mode Alert (${hotThreshold.toInt()}°C+): Lower brightness & unplug charger!"
                     } else {
-                        hotWarningText
+                        if (isAmharic) "የሙቀት ማስጠንቀቂያ (${hotThreshold.toInt()}°C+): $hotWarningText"
+                        else "Thermal Alert (${hotThreshold.toInt()}°C+): $hotWarningText"
                     },
                     color = Color(0xFFFF8A80),
                     fontSize = 11.sp,
@@ -947,7 +959,6 @@ private fun SimNetworkEsportsCard(
     }
 
     EsportsCard {
-        // Header row: Signal box + Title/Subtitle + Green Carrier Pill
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -999,7 +1010,6 @@ private fun SimNetworkEsportsCard(
             }
         }
 
-        // 3-Column Strip (Carrier | Connection | Wi-Fi)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1072,7 +1082,6 @@ private fun SimNetworkEsportsCard(
             }
         }
 
-        // Dual Esports Action Buttons: Blue [4G / LTE] + Glowing Green [Wi-Fi]
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1171,29 +1180,197 @@ private fun VerticalHairline() {
     )
 }
 @Composable
-private fun StatsTabContent(
-    livePingMs: Long?,
-    packetLossPct: Int,
-    isOffline: Boolean,
-    euPingMs: Long?,
-    mePingMs: Long?,
-    info: DeviceInfo,
-    storageInfo: Pair<Float, Float>,
-    selectedMode: String,
+private fun SettingsTabContent(
     isAmharic: Boolean,
-    onGoHomeForPing: () -> Unit
+    thermalAlertTemp: Float,
+    selectedMode: String,
+    onSelectLanguage: (Boolean) -> Unit,
+    onSelectThermalLimit: (Float) -> Unit,
+    onRequestReset: () -> Unit
 ) {
-    MatchReadinessCard(
-        livePingMs = livePingMs,
-        packetLossPct = packetLossPct,
-        isOffline = isOffline,
-        tempC = info.tempC,
-        availableRamGb = info.availableGb,
-        freeStorageGb = storageInfo.first,
-        selectedMode = selectedMode,
-        isAmharic = isAmharic
-    )
+    // 1. Language Selector Card
+    EsportsCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EsportsIconBox(icon = ModernIcons.Globe, accent = DashLime, size = 40.dp)
+            Column {
+                Text(
+                    text = if (isAmharic) "ቋንቋ (Language)" else "App Language",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isAmharic) "የአፑን ቋንቋ ይምረጡ" else "Choose display language",
+                    color = DashMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
 
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SelectableOptionPill(
+                modifier = Modifier.weight(1f),
+                title = "English",
+                subtitle = "Default",
+                selected = !isAmharic,
+                accent = DashCyan,
+                onClick = { onSelectLanguage(false) }
+            )
+            SelectableOptionPill(
+                modifier = Modifier.weight(1f),
+                title = "አማርኛ",
+                subtitle = "Amharic",
+                selected = isAmharic,
+                accent = DashLime,
+                onClick = { onSelectLanguage(true) }
+            )
+        }
+    }
+
+    // 2. Thermal Alert Threshold Card (38°C / 40°C / 42°C)
+    EsportsCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EsportsIconBox(icon = ModernIcons.Temp, accent = DashYellow, size = 40.dp)
+            Column {
+                Text(
+                    text = if (isAmharic) "የሙቀት ማስጠንቀቂያ ገደብ" else "Thermal Alert Limit",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isAmharic) "ስልኩ ስንት ዲግሪ ሲደርስ ያስጠንቅቅ?" else "Warn when battery reaches this temperature",
+                    color = DashMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        val thermalOptions = listOf(
+            Triple(38f, "38°C", if (isAmharic) "ጥብቅ" else "Strict"),
+            Triple(40f, "40°C", if (isAmharic) "መደበኛ" else "Normal"),
+            Triple(42f, "42°C", if (isAmharic) "ከፍተኛ" else "High")
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            thermalOptions.forEach { (tempValue, label, sub) ->
+                val isSelected = thermalAlertTemp == tempValue
+                val pillAccent = when (tempValue) {
+                    38f -> DashCyan
+                    40f -> DashLime
+                    else -> DashYellow
+                }
+                SelectableOptionPill(
+                    modifier = Modifier.weight(1f),
+                    title = label,
+                    subtitle = sub,
+                    selected = isSelected,
+                    accent = pillAccent,
+                    onClick = { onSelectThermalLimit(tempValue) }
+                )
+            }
+        }
+
+        if (selectedMode == "Cool Mode" && thermalAlertTemp > 38f) {
+            Text(
+                text = if (isAmharic) "ማስታወሻ: Cool Mode ስለበራ አሁን 38°C ገደብ በራሱ ይሰራል።"
+                else "Note: Cool Mode is active and enforces a 38°C cap automatically.",
+                color = DashCyan,
+                fontSize = 11.sp
+            )
+        }
+    }
+
+    // 3. Lag Fix Tips Card
+    EsportsCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            EsportsIconBox(icon = ModernIcons.Lightbulb, accent = DashYellow, size = 40.dp)
+            Column {
+                Text(
+                    text = if (isAmharic) "የላግ መቀነሻ ምክሮች" else "eFootball Lag Fix Tips",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    text = if (isAmharic) "ለስላሳ ጨዋታ 4 ዋና ህጎች" else "4 essentials for smoother online matches",
+                    color = DashMuted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        val tips = if (isAmharic) {
+            listOf(
+                "ቻርጅ እያደረግክ አትጫወት — ሙቀት FPS እንዲወርድና ላግ እንዲፈጠር ያደርጋል።",
+                "ኦንላይን ከመግባትህ በፊት Test Ping ወይም Live ሞክረህ ኔትወርኩ የተረጋጋ መሆኑን አረጋግጥ።",
+                "ጨዋታ መሃል 3G እንዳይወርድ የስልክህን ኔትወርክ 4G / LTE Only ላይ አድርግ።",
+                "ከእያንዳንዱ ኦንላይን ጨዋታ በፊት BOOST ንካና ቢያንስ 3GB ነጻ Storage አቆይ።"
+            )
+        } else {
+            listOf(
+                "Avoid playing while charging — extra heat causes thermal throttling and frame drops.",
+                "Run Test Ping or Live monitor before kickoff to make sure latency is stable.",
+                "Lock mobile network to 4G / LTE Only to prevent sudden 3G drops mid-match.",
+                "Tap BOOST before every online match and keep at least 3GB of free storage."
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            tips.forEachIndexed { idx, tip ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(DashInnerBg.copy(alpha = 0.85f))
+                        .border(1.dp, Color(0xFF1A3762), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(DashCyan.copy(alpha = 0.18f))
+                            .border(1.dp, DashCyan.copy(alpha = 0.6f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "${idx + 1}",
+                            color = DashCyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                    Text(
+                        text = tip,
+                        color = Color(0xFFD5E5FA),
+                        fontSize = 12.sp,
+                        lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+
+    // 4. Reset to Default Card
     EsportsCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1202,183 +1379,103 @@ private fun StatsTabContent(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
             ) {
-                EsportsIconBox(icon = ModernIcons.Globe, accent = DashCyan, size = 38.dp)
+                EsportsIconBox(icon = ModernIcons.Refresh, accent = DashRed, size = 38.dp)
                 Column {
                     Text(
-                        text = if (isAmharic) "የeFootball ሰርቨር ፍጥነት" else "eFootball Server Latency",
+                        text = if (isAmharic) "ሴቲንግ ዳግም አስጀምር" else "Reset to Default",
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = if (isAmharic) "አውሮፓ እና መካከለኛ ምስራቅ መለኪያ" else "Europe & Middle East routes",
+                        text = if (isAmharic) "ሁሉንም ምርጫዎች ወደ ነበሩበት ይመልሳል" else "Restore default mode, alerts & language",
                         color = DashMuted,
                         fontSize = 11.sp
                     )
                 }
             }
-        }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            StatSummaryBox(
-                modifier = Modifier.weight(1f),
-                title = "Europe (EU)",
-                sub = "Frankfurt",
-                value = euPingMs?.let { if (it > 0) "${it} ms" else "Failed" } ?: "--",
-                accent = DashCyan
-            )
-            StatSummaryBox(
-                modifier = Modifier.weight(1f),
-                title = "Middle East",
-                sub = "UAE Server",
-                value = mePingMs?.let { if (it > 0) "${it} ms" else "Failed" } ?: "--",
-                accent = DashLime
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            StatSummaryBox(
-                modifier = Modifier.weight(1f),
-                title = if (isAmharic) "አማካይ ፒንግ" else "Live DNS Ping",
-                sub = "1.1.1.1 / 8.8.8.8",
-                value = when {
-                    isOffline -> "Offline"
-                    livePingMs != null -> "${livePingMs} ms"
-                    else -> "--"
-                },
-                accent = DashCyan
-            )
-            StatSummaryBox(
-                modifier = Modifier.weight(1f),
-                title = if (isAmharic) "የጠፋ ፓኬት" else "Packet Loss",
-                sub = if (packetLossPct == 0) "Clean" else "Drop Risk",
-                value = "$packetLossPct%",
-                accent = if (packetLossPct == 0) DashLime else DashRed
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(42.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.horizontalGradient(listOf(Color(0xFF0A2A5E), Color(0xFF0D448E))))
-                .border(1.dp, DashCyan.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
-                .clickable { onGoHomeForPing() },
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = if (isAmharic) "Home ሄደህ Live Ping ለካ" else "Run Live Ping on Home",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(DashRed.copy(alpha = 0.16f))
+                    .border(1.2.dp, DashRed.copy(alpha = 0.75f), RoundedCornerShape(11.dp))
+                    .clickable { onRequestReset() }
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (isAmharic) "መልስ" else "RESET",
+                    color = DashRed,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun StatSummaryBox(
+private fun SelectableOptionPill(
     modifier: Modifier = Modifier,
     title: String,
-    sub: String,
-    value: String,
-    accent: Color
+    subtitle: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit
 ) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(13.dp))
-            .background(DashInnerBg)
-            .border(1.dp, Color(0xFF1A3A69), RoundedCornerShape(13.dp))
-            .padding(11.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+            .background(
+                if (selected) accent.copy(alpha = 0.18f) else DashInnerBg.copy(alpha = 0.85f)
+            )
+            .border(
+                width = if (selected) 1.6.dp else 1.dp,
+                color = if (selected) accent else Color(0xFF1A3A69),
+                shape = RoundedCornerShape(13.dp)
+            )
+            .clickable { onClick() }
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Text(title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text(sub, color = DashMuted, fontSize = 10.sp)
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(value, color = accent, fontSize = 16.sp, fontWeight = FontWeight.Black)
-    }
-}
-
-@Composable
-private fun SettingsTabContent(
-    strings: AppStrings,
-    totalRamGb: Float,
-    isAmharic: Boolean,
-    autoBoostOnLaunch: Boolean,
-    onAutoBoostChange: (Boolean) -> Unit,
-    onToggleLanguage: () -> Unit,
-    onOpenTips: () -> Unit
-) {
-    QuickTogglesCard(
-        strings = strings,
-        totalRamGb = totalRamGb,
-        isAmharic = isAmharic,
-        autoBoostOnLaunch = autoBoostOnLaunch,
-        onAutoBoostChange = onAutoBoostChange
-    )
-
-    EsportsCard {
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(DashInnerBg)
-                    .border(1.dp, DashLime.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .clickable { onToggleLanguage() },
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(ModernIcons.Globe, null, tint = DashLime, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = if (isAmharic) "English" else "አማርኛ",
-                        color = DashLime,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                    Icon(
+                        imageVector = ModernIcons.Check,
+                        contentDescription = null,
+                        tint = Color(0xFF03121E),
+                        modifier = Modifier.size(9.dp)
                     )
                 }
             }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(DashInnerBg)
-                    .border(1.dp, DashYellow.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .clickable { onOpenTips() },
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(ModernIcons.Lightbulb, null, tint = DashYellow, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = if (isAmharic) "የላግ ምክሮች" else "Lag Tips",
-                        color = DashYellow,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            Text(
+                text = title,
+                color = if (selected) Color.White else Color(0xFFCDE0F8),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
         }
+        Text(
+            text = subtitle,
+            color = if (selected) accent else DashMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium
+        )
     }
 }
 
@@ -1557,7 +1654,7 @@ private fun QuickTogglesCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            EsportsIconBox(icon = ModernIcons.Settings, accent = DashCyan, size = 40.dp)
+            EsportsIconBox(icon = ModernIcons.Target, accent = DashCyan, size = 40.dp)
             Column {
                 Text(
                     text = stripLeadingSymbol(strings.quickToggles),
@@ -1730,7 +1827,6 @@ private fun BoostAndLaunchBar(
             .padding(horizontal = 14.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Glowing Blue BOOST button with Rocket icon
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1758,7 +1854,6 @@ private fun BoostAndLaunchBar(
             }
         }
 
-        // Glowing Green LAUNCH button with Play icon
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1796,7 +1891,6 @@ private fun EsportsBottomNavBar(
 ) {
     val items = listOf(
         Pair(if (isAmharic) "ዋና" else "Home", ModernIcons.Home),
-        Pair(if (isAmharic) "መለኪያ" else "Stats", ModernIcons.Signal),
         Pair(if (isAmharic) "ማስተካከያ" else "Settings", ModernIcons.Settings),
         Pair(if (isAmharic) "ስለ አፑ" else "About", ModernIcons.Info)
     )
@@ -1844,7 +1938,11 @@ private fun EsportsBottomNavBar(
     }
 }
 @Composable
-private fun LagFixTipsDialog(isAmharic: Boolean, onDismiss: () -> Unit) {
+private fun ResetConfirmDialog(
+    isAmharic: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Color(0xFF081730),
@@ -1853,9 +1951,9 @@ private fun LagFixTipsDialog(isAmharic: Boolean, onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(ModernIcons.Lightbulb, null, tint = DashYellow, modifier = Modifier.size(20.dp))
+                Icon(ModernIcons.Refresh, null, tint = DashRed, modifier = Modifier.size(20.dp))
                 Text(
-                    if (isAmharic) "ላግ መቀነሻ ምክሮች" else "eFootball Lag Fix Tips",
+                    text = if (isAmharic) "ወደ ነበረበት ይመለስ?" else "Reset to Default?",
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     color = Color.White
@@ -1863,32 +1961,33 @@ private fun LagFixTipsDialog(isAmharic: Boolean, onDismiss: () -> Unit) {
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = if (isAmharic) {
+                    "የጨዋታ ሞድ (Balanced)፣ የሙቀት ገደብ (40°C)፣ Auto-Boost (OFF) እና ቋንቋ (English) ወደ መጀመሪያው ይመለሳሉ።"
+                } else {
+                    "Game mode (Balanced), thermal alert (40°C), Auto-Boost (OFF), and language (English) will be restored to defaults."
+                },
+                color = Color(0xFFD5E5FA),
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
                 Text(
-                    if (isAmharic) "• ቻርጅ እያደረግክ አትጫወት (ሙቀት ላግ ይፈጥራል)።"
-                    else "• Don't play while charging (heat causes lag).",
-                    color = Color(0xFFD5E5FA), fontSize = 13.sp
-                )
-                Text(
-                    if (isAmharic) "• መጀመሪያ Test Ping ወይም Live ሞክረህ ኔትወርኩ የተረጋጋ መሆኑን አረጋግጥ።"
-                    else "• Run Test Ping or Live first to ensure a stable connection.",
-                    color = Color(0xFFD5E5FA), fontSize = 13.sp
-                )
-                Text(
-                    if (isAmharic) "• 3G እንዳይወርድ 4G / LTE Only ተጠቀም።"
-                    else "• Use 4G / LTE Only to prevent sudden 3G drops.",
-                    color = Color(0xFFD5E5FA), fontSize = 13.sp
-                )
-                Text(
-                    if (isAmharic) "• ከእያንዳንዱ ኦንላይን ጨዋታ በፊት BOOST ንካ።"
-                    else "• Tap BOOST before every online match.",
-                    color = Color(0xFFD5E5FA), fontSize = 13.sp
+                    if (isAmharic) "ተው" else "CANCEL",
+                    color = DashMuted,
+                    fontWeight = FontWeight.Bold
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("GOT IT", color = DashCyan, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onConfirm) {
+                Text(
+                    if (isAmharic) "አዎ፣ መልስ" else "RESET",
+                    color = DashRed,
+                    fontWeight = FontWeight.Black
+                )
             }
         }
     )
@@ -1964,7 +2063,6 @@ private fun DashNeonBackground() {
             )
         }
 
-        // Top ambient blue/cyan esports glow streaks
         drawStreak(Offset(-w * 0.08f, h * 0.14f), Offset(w * 0.45f, -h * 0.02f), DashCyan, 24.dp.toPx())
         drawStreak(Offset(w * 0.55f, h * 0.22f), Offset(w * 1.08f, h * 0.03f), DashBlue, 28.dp.toPx())
         drawStreak(Offset(w * 0.62f, h * 0.34f), Offset(w * 1.10f, h * 0.18f), DashCyan, 16.dp.toPx())
@@ -1982,6 +2080,22 @@ private fun DashNeonBackground() {
             style = Stroke(width = 1.2.dp.toPx())
         )
     }
+}
+
+private fun loadThermalLimit(context: Context): Float {
+    return try {
+        val prefs = context.getSharedPreferences(EXTRA_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.getFloat(KEY_THERMAL_LIMIT, 40f)
+    } catch (_: Exception) {
+        40f
+    }
+}
+
+private fun saveThermalLimit(context: Context, limit: Float) {
+    try {
+        val prefs = context.getSharedPreferences(EXTRA_PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit().putFloat(KEY_THERMAL_LIMIT, limit).apply()
+    } catch (_: Exception) {}
 }
 
 private fun stripLeadingSymbol(text: String): String {
